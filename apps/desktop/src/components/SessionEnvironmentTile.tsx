@@ -74,6 +74,12 @@ export default function SessionEnvironmentTile({ environment, masterFeatures, on
           ) : (
             <StringLines label="Impulses" values={environment.impulses} />
           )}
+          {environment.potentialAdversaries.length > 0 && (
+            <p className="session-environment__impulses">
+              <strong>Potential Adversaries:</strong> {environment.potentialAdversaries.join(', ')}{' '}
+              <AdversaryRefButtons text={environment.potentialAdversaries.join(', ')} ownerName={environment.name} />
+            </p>
+          )}
           <TextAreaField label="Notes" value={environment.notes ?? ''} onChange={(notes) => onChange({ notes })} rows={pinned ? 1 : 2} />
           {featureRows.length > 0 && (
             <div className="session-tile__features">

@@ -15,6 +15,7 @@ export interface SessionEnvironment {
   difficulty: number | null;
   description: string | null;
   impulses: string[];
+  potentialAdversaries: string[];
   notes: string | null;
   /** Shown full-width above the board, in as little height as it can take. */
   pinned: boolean;

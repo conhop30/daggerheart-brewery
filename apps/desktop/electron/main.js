@@ -188,7 +188,14 @@ const UPDATE = {
   communities: store.updateCommunity,
   ancestries: store.updateAncestry,
   transformations: store.updateTransformation,
-  campaignFrames: store.updateCampaignFrame,
+  // A markdown edit can drop a picture's last reference — see
+  // cleanupOrphanedFrameImages for why that has to be swept here rather
+  // than tracked as a delete the way campaignImages is.
+  campaignFrames: async (id, patch) => {
+    const updated = await store.updateCampaignFrame(id, patch);
+    cleanupOrphanedFrameImages();
+    return updated;
+  },
   campaigns: store.updateCampaign,
   partyMembers: store.updatePartyMember,
   lootTables: store.updateLootTable,
@@ -220,7 +227,11 @@ const REMOVE = {
   communities: store.removeCommunity,
   ancestries: store.removeAncestry,
   transformations: store.removeTransformation,
-  campaignFrames: store.removeCampaignFrame,
+  campaignFrames: async (id) => {
+    const removed = await store.removeCampaignFrame(id);
+    cleanupOrphanedFrameImages();
+    return removed;
+  },
   // Campaign delete cascades to PartyMembers (and, once Sessions exist, to
   // Sessions/SessionAdversaries/SessionEnvironments) inside store.js itself
   // — unlike Domain/Card, a Campaign's children have no other reachable
@@ -328,7 +339,7 @@ ipcMain.handle('store:export', async (event) => {
     filters: [{ name: 'JSON', extensions: ['json'] }],
   });
   if (canceled || !filePath) return { canceled: true };
-  const snapshot = { ...store.exportSnapshot(), campaignImages: exportCampaignImages() };
+  const snapshot = { ...store.exportSnapshot(), campaignImages: exportCampaignImages(), frameImages: exportFrameImages() };
   fs.writeFileSync(filePath, JSON.stringify(snapshot, null, 2), 'utf-8');
   return { canceled: false, filePath };
 });
@@ -343,6 +354,7 @@ ipcMain.handle('store:import', async (event) => {
   if (canceled || filePaths.length === 0) return { canceled: true };
   const incoming = JSON.parse(fs.readFileSync(filePaths[0], 'utf-8'));
   importCampaignImageFiles(incoming.campaignImages);
+  importFrameImageFiles(incoming.frameImages);
   const { importedCount } = await store.importSnapshot(incoming);
   return { canceled: false, filePath: filePaths[0], importedCount };
 });
@@ -469,6 +481,64 @@ function importFrameImages(filePaths) {
     images.push({ url: `dhmedia://frame-image/${fileName}`, name: path.basename(source, path.extname(source)) });
   }
   return images;
+}
+
+// Frame images have no record of their own — the only trace of one is
+// whatever still references it from a frame's Advanced-format markdown
+// (see importFrameImages above). That means "still in use" has to be
+// computed by scanning every frame's markdown for its dhmedia:// URLs,
+// rather than checked against a collection the way campaignImages is.
+const FRAME_IMAGE_REF = /dhmedia:\/\/frame-image\/([A-Za-z0-9-]+\.[a-z0-9]+)/g;
+function referencedFrameImageNames() {
+  const names = new Set();
+  for (const frame of store.listCampaignFrames()) {
+    for (const match of String(frame.markdown ?? '').matchAll(FRAME_IMAGE_REF)) names.add(match[1]);
+  }
+  return names;
+}
+
+// Editing a frame's markdown to remove a picture, or deleting the frame
+// outright, used to leave its file in frame-images forever — nothing ever
+// looked at the folder again. Run after every Campaign Frame update/delete
+// (see the UPDATE/REMOVE wiring below) and it deletes whatever no frame
+// points at anymore.
+function cleanupOrphanedFrameImages() {
+  const dir = frameImagesDir();
+  if (!fs.existsSync(dir)) return;
+  const referenced = referencedFrameImageNames();
+  for (const fileName of fs.readdirSync(dir)) {
+    if (!referenced.has(fileName)) fs.rmSync(path.join(dir, fileName), { force: true });
+  }
+}
+
+// Same reasoning as exportCampaignImages/importCampaignImageFiles below —
+// data.json never holds the actual bytes, only the markdown's dhmedia://
+// reference, so a plain export would leave every picture behind. Only the
+// files still referenced by some frame travel; an already-orphaned file on
+// disk (not yet swept) is never worth exporting either.
+function exportFrameImages() {
+  const dir = frameImagesDir();
+  if (!fs.existsSync(dir)) return [];
+  const images = [];
+  for (const fileName of referencedFrameImageNames()) {
+    const srcPath = path.join(dir, fileName);
+    const type = FRAME_IMAGE_TYPES[path.extname(fileName).toLowerCase()];
+    if (!type || !fs.existsSync(srcPath)) continue;
+    images.push({ fileName, imageData: `data:${type};base64,${fs.readFileSync(srcPath).toString('base64')}` });
+  }
+  return images;
+}
+
+function importFrameImageFiles(images) {
+  if (!Array.isArray(images)) return;
+  const dir = frameImagesDir();
+  fs.mkdirSync(dir, { recursive: true });
+  for (const image of images) {
+    if (!image || typeof image.imageData !== 'string') continue;
+    const match = /^data:[^;]+;base64,(.+)$/.exec(image.imageData);
+    if (!match || !/^[A-Za-z0-9-]+\.[a-z0-9]+$/.test(String(image.fileName))) continue;
+    fs.writeFileSync(path.join(dir, image.fileName), Buffer.from(match[1], 'base64'));
+  }
 }
 
 // ---- Campaign images ----

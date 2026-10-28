@@ -2,10 +2,11 @@ import { createContext, useContext, useMemo } from 'react';
 import { findAdversaryRefs, type AdversaryRef } from '../lib/adversaryRefs';
 import './AdversaryRefButtons.css';
 
-/** What a stat block needs to offer "add the Adversary this feature summons": the library to recognise names in, and the way into the current fight. */
+/** What a stat block needs to offer "add the Adversary this feature summons": the library to recognise names in, the way into the current fight, and the party size a `{ perPc }` quantity scales against. */
 export interface CombatRefs {
   adversaries: { id: string; name: string }[];
   onAdd: (ref: AdversaryRef, ownerName: string) => void;
+  partyCount: number;
 }
 
 // Provided by CombatPanel. A context, not props, because the buttons sit
@@ -28,18 +29,27 @@ export default function AdversaryRefButtons({ text, ownerName }: AdversaryRefBut
   if (!combat || refs.length === 0) return null;
   return (
     <span className="adversary-refs">
-      {refs.map((ref) => (
-        <button
-          key={ref.adversaryId}
-          type="button"
-          className="adversary-refs__add"
-          title={typeof ref.quantity === 'string' ? `Rolls ${ref.quantity} and adds that many` : undefined}
-          onClick={() => combat.onAdd(ref, ownerName)}
-        >
-          + {ref.quantity === 1 ? '' : `${ref.quantity} × `}
-          {ref.name}
-        </button>
-      ))}
+      {refs.map((ref) => {
+        const resolved = typeof ref.quantity === 'object' ? Math.max(1, ref.quantity.perPc * combat.partyCount) : ref.quantity;
+        const title =
+          typeof ref.quantity === 'string'
+            ? `Rolls ${ref.quantity} and adds that many`
+            : typeof ref.quantity === 'object'
+              ? `Scales with the party — ${combat.partyCount} PC${combat.partyCount === 1 ? '' : 's'} right now`
+              : undefined;
+        return (
+          <button
+            key={ref.adversaryId}
+            type="button"
+            className="adversary-refs__add"
+            title={title}
+            onClick={() => combat.onAdd(ref, ownerName)}
+          >
+            + {resolved === 1 ? '' : `${resolved} × `}
+            {ref.name}
+          </button>
+        );
+      })}
     </span>
   );
 }

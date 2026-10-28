@@ -6,6 +6,7 @@ import TabBar, { type Tab } from './TabBar';
 import RichNotesEditor from './RichNotesEditor';
 import './SessionNotesPanel.css';
 import { alertDialog, confirmDialog } from '../lib/confirm';
+import { toast } from '../lib/toast';
 
 /** SessionView sets this when a Combat tab is clicked — `key` changes on every click, so re-clicking the same tab still counts. */
 export interface NotesTabSignal {
@@ -125,6 +126,14 @@ export default function SessionNotesPanel({ campaignId, session, tabSignal }: Se
     alertDialog(err instanceof Error ? err.message : fallback);
   }
 
+  // A quiet report for the edits that happen constantly while typing or
+  // rearranging tabs — what's on screen is already right either way, so a
+  // blocking "OK" box would just be in the way. Creating/deleting a tab
+  // (above) still uses `fail`: those change what exists, not just its text.
+  function warn(err: unknown, fallback: string) {
+    toast(err instanceof Error ? err.message : fallback);
+  }
+
   // Turns the not-yet-saved first tab into a real one, so there is
   // something to rename, or to sit beside a second tab.
   async function saveFirstTab(fields: { name?: string; notes?: string }): Promise<NoteTab> {
@@ -189,7 +198,7 @@ export default function SessionNotesPanel({ campaignId, session, tabSignal }: Se
         if (reordered[i].order !== i) await noteTabsApi.update(reordered[i].id, { order: i }, ctx);
       }
     } catch (err) {
-      fail(err, 'Could not save that reorder.');
+      warn(err, 'Could not save that reorder.');
     }
   }
 
@@ -206,7 +215,7 @@ export default function SessionNotesPanel({ campaignId, session, tabSignal }: Se
         await saveFirstTab({ notes: draft });
       }
     } catch (err) {
-      fail(err, 'Could not save these notes.');
+      warn(err, 'Could not save these notes.');
     }
   }
 
@@ -215,7 +224,7 @@ export default function SessionNotesPanel({ campaignId, session, tabSignal }: Se
     try {
       await patch(page.saved, { columns: page.saved.columns === 2 ? 1 : 2 });
     } catch (err) {
-      fail(err, 'Could not change these notes’ layout.');
+      warn(err, 'Could not change these notes’ layout.');
     }
   }
 
@@ -224,7 +233,7 @@ export default function SessionNotesPanel({ campaignId, session, tabSignal }: Se
       if (tab.saved) await patch(tab.saved, { name });
       else await saveFirstTab({ name });
     } catch (err) {
-      fail(err, 'Could not rename that tab.');
+      warn(err, 'Could not rename that tab.');
     }
   }
 
@@ -273,7 +282,7 @@ export default function SessionNotesPanel({ campaignId, session, tabSignal }: Se
         if (reordered[i].order !== i) await noteTabsApi.update(reordered[i].id, { order: i }, ctx);
       }
     } catch (err) {
-      fail(err, 'Could not save that reorder.');
+      warn(err, 'Could not save that reorder.');
     }
   }
 

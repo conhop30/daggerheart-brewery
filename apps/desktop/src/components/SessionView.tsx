@@ -23,6 +23,7 @@ import { useDragReorder } from '../lib/useDragReorder';
 import { loadSectionOrder, saveSectionOrder, type SessionSectionId } from '../lib/sessionSectionOrder';
 import './SessionView.css';
 import { alertDialog, confirmDialog } from '../lib/confirm';
+import { toast } from '../lib/toast';
 
 const SECTION_TITLES: Record<SessionSectionId, string> = {
   ADVERSARIES: 'Adversaries',
@@ -206,7 +207,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
           await sessionAdversariesApi.update(a.id, { combatId: firstCombatId }, { sessionId: session.id });
         }
       } catch (err) {
-        alertDialog(err instanceof Error ? err.message : 'Could not move older Adversaries into the first Combat tab.');
+        toast(err instanceof Error ? err.message : 'Could not move older Adversaries into the first Combat tab.');
       }
     })();
   }, [firstCombatId, adversariesLoading, sessionAdversaries, session.id]);
@@ -280,7 +281,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
         setSessionAdversaries((prev) => [...prev, created]);
       }
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not record that Minion as slain.');
+      toast(err instanceof Error ? err.message : 'Could not record that Minion as slain.');
     }
   }
 
@@ -307,7 +308,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
         else await handleAdversaryChange(record, op.patch);
       }
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not regroup those Minions.');
+      toast(err instanceof Error ? err.message : 'Could not regroup those Minions.');
     }
   }
 
@@ -337,7 +338,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
           if (op.kind === 'remove') await sessionAdversariesApi.remove(op.id, { sessionId: session.id });
         }
       })
-      .catch((err) => alertDialog(err instanceof Error ? err.message : 'Could not stack those Adversaries.'));
+      .catch((err) => toast(err instanceof Error ? err.message : 'Could not stack those Adversaries.'));
   }
 
   async function handleCombatChange(combat: Combat, patch: UpdateCombatRequest) {
@@ -345,7 +346,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     try {
       await combatsApi.update(combat.id, patch, { sessionId: session.id });
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not save that change.');
+      toast(err instanceof Error ? err.message : 'Could not save that change.');
     }
   }
 
@@ -356,7 +357,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
       try {
         await combatsApi.update(next[i].id, { order: i }, { sessionId: session.id });
       } catch (err) {
-        alertDialog(err instanceof Error ? err.message : 'Could not save that reorder.');
+        toast(err instanceof Error ? err.message : 'Could not save that reorder.');
       }
     }
   }
@@ -366,7 +367,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     try {
       await combatsApi.update(combat.id, { name }, { sessionId: session.id });
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not rename that tab.');
+      toast(err instanceof Error ? err.message : 'Could not rename that tab.');
     }
   }
 
@@ -412,7 +413,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     try {
       await sessionAdversariesApi.update(adversary.id, patch, { sessionId: session.id });
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not save that change.');
+      toast(err instanceof Error ? err.message : 'Could not save that change.');
     }
   }
 
@@ -421,7 +422,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     try {
       await sessionAdversariesApi.remove(adversary.id, { sessionId: session.id });
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not push that Adversary out.');
+      toast(err instanceof Error ? err.message : 'Could not push that Adversary out.');
     }
   }
 
@@ -433,7 +434,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     try {
       onSessionSaved(await sessionsApi.addLoot(session.id, entry));
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not save that roll.');
+      toast(err instanceof Error ? err.message : 'Could not save that roll.');
     }
   }
 
@@ -441,7 +442,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     try {
       onSessionSaved(await sessionsApi.removeLoot(session.id, entryId));
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not remove that entry.');
+      toast(err instanceof Error ? err.message : 'Could not remove that entry.');
     }
   }
 
@@ -463,7 +464,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
       const saved = await sessionsApi.update(session.id, patch);
       onSessionSaved(saved);
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not save that change.');
+      toast(err instanceof Error ? err.message : 'Could not save that change.');
     }
   }
 
@@ -559,6 +560,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
                         onMinionMove={handleMinionMove}
                         onPickUp={handlePickUp}
                         onRoll={addRoll}
+                        partyCount={partyCount}
                       />
                     )}
                   </>

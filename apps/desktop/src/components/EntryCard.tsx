@@ -22,7 +22,7 @@ interface EntryCardProps {
 // italic one-liner, always shown — and everything after it, which collapses
 // behind the "Expand" toggle. Presentation
 // only: the record still has one Description field, not a separate tagline.
-function splitTagline(description: string): { tagline: string; rest: string } {
+export function splitTagline(description: string): { tagline: string; rest: string } {
   const match = description.match(/^(.+?[.!?])(\s+([\s\S]*))?$/);
   if (!match) return { tagline: description, rest: '' };
   return { tagline: match[1], rest: (match[3] ?? '').trim() };

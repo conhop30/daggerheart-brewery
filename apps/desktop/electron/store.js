@@ -1943,8 +1943,15 @@ const sessionEnvironments = makeSessionScopedCollection('sessionEnvironments', {
   validate: validateSessionEnvironment,
   // combatId predates this collection's other fields too — same
   // treatment as presentSessionAdversary's, see its comment.
-  // pinned (shown full-width above the board) came later.
-  present: (record) => ({ ...record, combatId: record.combatId ?? null, pinned: record.pinned ?? false }),
+  // pinned (shown full-width above the board) came later. So did
+  // potentialAdversaries — a record pulled in before it existed has no key
+  // for it at all.
+  present: (record) => ({
+    ...record,
+    combatId: record.combatId ?? null,
+    pinned: record.pinned ?? false,
+    potentialAdversaries: record.potentialAdversaries ?? [],
+  }),
   isLive: (record) => record.environmentId !== undefined,
   build(store, data, { campaignId, sessionId }) {
     const environment = store.environments.find((e) => e.id === data.environmentId);
@@ -1961,6 +1968,7 @@ const sessionEnvironments = makeSessionScopedCollection('sessionEnvironments', {
       difficulty: environment.difficulty,
       description: environment.description,
       impulses: environment.impulses,
+      potentialAdversaries: environment.potentialAdversaries,
       notes: data.notes ?? null,
       pinned: data.pinned ?? false,
     };

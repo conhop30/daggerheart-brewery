@@ -38,6 +38,8 @@ interface EquipmentSectionProps<T extends { id: string }> {
   table?: EquipmentSectionTableProps<T>;
   /** Present only for the sections with a filter bar (Weapon/Armor). */
   filterBar?: EquipmentSectionFilterProps;
+  /** 'grid' packs cards into responsive columns instead of one full-width row each — see ContentCardList. Defaults to 'list', matching every existing Equipment section. */
+  cardsLayout?: 'list' | 'grid';
 }
 
 // The skeleton every Equipment section shares — header + add button(s),
@@ -61,6 +63,7 @@ export default function EquipmentSection<T extends { id: string }>({
   emptyMessage,
   table,
   filterBar,
+  cardsLayout = 'list',
 }: EquipmentSectionProps<T>) {
   const showCards = !table || table.view === 'cards';
 
@@ -85,7 +88,7 @@ export default function EquipmentSection<T extends { id: string }>({
       {!loading &&
         !error &&
         (showCards ? (
-          <ContentCardList items={items} emptyMessage={emptyMessage} getKey={getKey} renderItem={renderCard} />
+          <ContentCardList items={items} emptyMessage={emptyMessage} getKey={getKey} renderItem={renderCard} layout={cardsLayout} />
         ) : (
           table &&
           !table.editing && (

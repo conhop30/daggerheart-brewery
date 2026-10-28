@@ -16,9 +16,15 @@ const names = [
   'Merchant',
   'High Seraph',
   'Pirate Raiders',
+  'Fallen Shock Troop',
+  'Minor Treant',
+  'Redcap Biter',
 ];
 const adversaries = names.map((name) => ({ id: name.toLowerCase().replace(/ /g, '-'), name }));
-const refs = (text: string, owner: string) => findAdversaryRefs(text, owner, adversaries).map((r) => `${r.quantity} ${r.name}`);
+const quantityLabel = (q: ReturnType<typeof findAdversaryRefs>[number]['quantity']) =>
+  typeof q === 'object' ? `x${q.perPc}pc` : q;
+const refs = (text: string, owner: string) =>
+  findAdversaryRefs(text, owner, adversaries).map((r) => `${quantityLabel(r.quantity)} ${r.name}`);
 
 describe('findAdversaryRefs', () => {
   it('finds a summoned Adversary and how many', () => {
@@ -58,5 +64,29 @@ describe('findAdversaryRefs', () => {
 
   it('handles no text', () => {
     expect(findAdversaryRefs(null, 'Bear', adversaries)).toEqual([]);
+  });
+
+  it('scales a count to the party size instead of a fixed number', () => {
+    expect(
+      refs('Spend a Fear to summon a number of Fallen Shock Troops equal to twice the number of PCs.', 'Fallen Warlord')
+    ).toEqual(['x2pc Fallen Shock Troop']);
+    expect(
+      refs(
+        'A Young Dryad, two Sylvan Soldiers, and a number of Minor Treants equal to the number of PCs appear to confront the party.',
+        'Abandoned Grove'
+      )
+    ).toEqual(['x1pc Minor Treant']);
+    expect(
+      refs('Summon a number of living dolls (Redcap Biters) equal to twice the number of PCs.', "Witch's Hut")
+    ).toEqual(['x2pc Redcap Biter']);
+  });
+
+  it('matches the book abbreviating a summon to its last word, pluralized', () => {
+    expect(
+      refs(
+        'The thieves appear and include a Jagged Knife Kneebreaker, as many Lackeys as there are PCs, and a Lieutenant.',
+        'Outpost Town'
+      )
+    ).toEqual(['x1pc Jagged Knife Lackey']);
   });
 });

@@ -10,8 +10,14 @@
 export interface AdversaryRef {
   adversaryId: string;
   name: string;
-  /** How many the text calls for: a number, or dice to roll for it ("1d4"). */
-  quantity: number | string;
+  /**
+   * How many the text calls for: a number, dice to roll for it ("1d4"), or
+   * `{ perPc: n }` when the book scales the count to the party itself
+   * ("equal to the number of PCs", "equal to twice the number of PCs",
+   * "as many Lackeys as there are PCs") — resolved against the Session's
+   * actual party size wherever this is used (see CombatRefs.partyCount).
+   */
+  quantity: number | string | { perPc: number };
 }
 
 interface NamedAdversary {
@@ -53,6 +59,38 @@ function countBefore(textBefore: string): number | string | null {
   return raw.replace(/\s+/g, '');
 }
 
+// A handful of Adversary/Environment features scale a summon to the party
+// instead of giving a fixed number or dice: "a number of Minor Treants
+// equal to the number of PCs", "...equal to twice the number of PCs". The
+// phrase always comes right after the name (with an optional closing paren
+// first, for "living dolls (Redcap Biters) equal to...").
+const PC_MULTIPLIER_WORDS: Record<string, number> = { twice: 2, two: 2, double: 2 };
+const COUNT_AFTER = new RegExp(
+  `^\\)?,?\\s*(?:is |are )?equal to\\s+(?:(${Object.keys(PC_MULTIPLIER_WORDS).join('|')})\\s+)?the number of PCs\\b`,
+  'i'
+);
+
+function countAfter(textAfter: string): { perPc: number } | null {
+  const match = COUNT_AFTER.exec(textAfter);
+  if (!match) return null;
+  return { perPc: match[1] ? PC_MULTIPLIER_WORDS[match[1].toLowerCase()] : 1 };
+}
+
+// The book sometimes abbreviates a summoned name to just its last word,
+// pluralized ("as many Lackeys as there are PCs" for the Jagged Knife
+// Lackey) — nothing else here can find that, since the full name never
+// literally appears in the text. Narrow on purpose: only this one fixed
+// idiom triggers it, so an ordinary plural word elsewhere in a feature's
+// prose is never mistaken for a stat block.
+const AS_MANY_AS_PCS = /as many ([A-Z][A-Za-z'-]*)\s+as there are PCs\b/g;
+
+function matchesAbbreviation(fullName: string, captured: string): boolean {
+  const lastWord = wordsOf(fullName).pop();
+  if (!lastWord) return false;
+  const c = captured.toLowerCase();
+  return c === lastWord || c === `${lastWord}s` || c === `${lastWord}es`;
+}
+
 /**
  * The Adversaries `text` refers to, in the order they first appear, each
  * listed once. `ownerName` is whose feature this is: it never refers to
@@ -83,10 +121,24 @@ export function findAdversaryRefs(text: string | null | undefined, ownerName: st
       if (claimed.some(([s, e]) => start < e && end > s)) continue;
       claimed.push([start, end]);
       const count = countBefore(text.slice(0, start));
-      if (shortFormOfOwner && !match[1] && count == null) continue;
+      const pcCount = count == null ? countAfter(text.slice(end)) : null;
+      if (shortFormOfOwner && !match[1] && count == null && pcCount == null) continue;
       if (found.some((f) => f.adversaryId === candidate.id)) continue;
-      found.push({ adversaryId: candidate.id, name: candidate.name, quantity: count ?? 1, at: start });
+      found.push({ adversaryId: candidate.id, name: candidate.name, quantity: pcCount ?? count ?? 1, at: start });
     }
+  }
+
+  // Second pass: "as many Lackeys as there are PCs" — the name never
+  // appears in full, so the loop above could never have claimed it.
+  for (const match of text.matchAll(AS_MANY_AS_PCS)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (claimed.some(([s, e]) => start < e && end > s)) continue;
+    if (found.some((f) => f.at === start)) continue;
+    const candidate = candidates.find((c) => matchesAbbreviation(c.name, match[1]));
+    if (!candidate) continue;
+    if (found.some((f) => f.adversaryId === candidate.id)) continue;
+    found.push({ adversaryId: candidate.id, name: candidate.name, quantity: { perPc: 1 }, at: start });
   }
 
   return found.sort((a, b) => a.at - b.at).map(({ at: _at, ...ref }) => ref);

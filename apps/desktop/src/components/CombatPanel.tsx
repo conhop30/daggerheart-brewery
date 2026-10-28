@@ -15,6 +15,7 @@ import SessionAdversaryStackTile from './SessionAdversaryStackTile';
 import SessionEnvironmentTile from './SessionEnvironmentTile';
 import './CombatPanel.css';
 import { alertDialog } from '../lib/confirm';
+import { toast } from '../lib/toast';
 
 // A drag shows CombatPanel's own outlined card instead of the browser's
 // snapshot of the tile, so the snapshot is swapped for nothing: one
@@ -59,6 +60,8 @@ interface CombatPanelProps {
   /** A tile being dragged touched an identical one, which joins its stack on the spot — see lib/minionGroups.planPickUp. */
   onPickUp: (sourceId: string, targetId: string) => void;
   onRoll: (label: string, total: number) => void;
+  /** How many PCs the Party has as of this Session — what a `{ perPc }` AdversaryRef quantity scales against. */
+  partyCount: number;
 }
 
 // "#N" is computed here, not stored — it's purely a display convenience for
@@ -106,6 +109,7 @@ export default function CombatPanel({
   onMinionMove,
   onPickUp,
   onRoll,
+  partyCount,
 }: CombatPanelProps) {
   // What's being dragged right now, if anything: a whole tile (grabbed
   // anywhere on it), or one Minion out of a stack (by its pip). Plain state rather than dataTransfer,
@@ -366,7 +370,7 @@ export default function CombatPanel({
           await sessionEnvironmentsApi.update(e.id, { combatId: firstCombatId }, { sessionId });
         }
       } catch (err) {
-        alertDialog(err instanceof Error ? err.message : 'Could not move older Environments into the first Combat tab.');
+        toast(err instanceof Error ? err.message : 'Could not move older Environments into the first Combat tab.');
       }
     })();
   }, [firstCombatId, loading, sessionEnvironments, sessionId]);
@@ -389,10 +393,13 @@ export default function CombatPanel({
   const combatRefs = useMemo<CombatRefs>(
     () => ({
       adversaries: adversaries.items,
+      partyCount,
       onAdd: (ref: AdversaryRef, ownerName: string) => {
         let quantity = 1;
         if (typeof ref.quantity === 'number') quantity = ref.quantity;
-        else {
+        else if (typeof ref.quantity === 'object') {
+          quantity = ref.quantity.perPc * partyCount;
+        } else {
           const dice = parseDamageNotation(ref.quantity);
           if (dice) {
             quantity = rollDamage(dice).total;
@@ -404,7 +411,7 @@ export default function CombatPanel({
         onPullInRef.current(ref.adversaryId, quantity, activeCombatId, asStack);
       },
     }),
-    [adversaries.items, activeCombatId]
+    [adversaries.items, activeCombatId, partyCount]
   );
 
   async function pullInEnvironment(environmentId: string) {
@@ -422,7 +429,7 @@ export default function CombatPanel({
     try {
       await sessionEnvironmentsApi.update(environment.id, patch, { sessionId });
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not save that change.');
+      toast(err instanceof Error ? err.message : 'Could not save that change.');
     }
   }
 
@@ -431,7 +438,7 @@ export default function CombatPanel({
     try {
       await sessionEnvironmentsApi.remove(environment.id, { sessionId });
     } catch (err) {
-      alertDialog(err instanceof Error ? err.message : 'Could not push that Environment out.');
+      toast(err instanceof Error ? err.message : 'Could not push that Environment out.');
     }
   }
 

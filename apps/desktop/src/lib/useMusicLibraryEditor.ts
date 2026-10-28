@@ -4,6 +4,7 @@ import { useMusicContext } from '../context/MusicContext';
 import { defaultCandidates } from './music';
 import { loadVolume, saveVolume } from './musicVolume';
 import { alertDialog, confirmDialog } from './confirm';
+import { toast } from './toast';
 
 interface UseMusicLibraryEditorOptions {
   /** Called after every successful mutation — lets an embedding context (MusicContext, when this runs inside a live Session) pick up the change immediately instead of waiting for its own next refetch. */
@@ -230,7 +231,9 @@ export function useMusicLibraryEditor({ onLibraryChanged, scopeCampaignId = null
       onLibraryChanged?.();
     } catch (err) {
       setTracks((prev) => prev.map((t) => (t.id === track.id ? track : t)));
-      fail(err, 'Could not set that volume.');
+      // Quiet — this already reverted the slider; dragging it again is the
+      // obvious next move, not something worth blocking on.
+      toast(err instanceof Error ? err.message : 'Could not set that volume.');
     }
   }
 

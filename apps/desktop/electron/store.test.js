@@ -1090,13 +1090,42 @@ describe('SessionEnvironment', () => {
     const gs = await store.createGameSet({ name: 'Core' });
     const c = await store.createCampaign({ name: 'The Wildwood' });
     const session = await store.createSession({ campaignId: c.id, name: 'Session 1' });
-    const cave = await store.createEnvironment({ name: 'Cave', tier: 1, impulses: ['Ambush'], gameSetId: gs.id });
+    const cave = await store.createEnvironment({
+      name: 'Cave',
+      tier: 1,
+      impulses: ['Ambush'],
+      potentialAdversaries: ['Bear', 'Giant Spider'],
+      gameSetId: gs.id,
+    });
 
     const pulled = await store.createSessionEnvironment({ sessionId: session.id, environmentId: cave.id });
     expect(pulled.label).toBe('Cave');
     expect(pulled.tier).toBe(1);
     expect(pulled.impulses).toEqual(['Ambush']);
+    expect(pulled.potentialAdversaries).toEqual(['Bear', 'Giant Spider']);
     expect(pulled.notes).toBeNull();
+  });
+
+  it('a record pulled in before potentialAdversaries existed reads as an empty list, not crashed on', async () => {
+    const c = await store.createCampaign({ name: 'The Wildwood' });
+    const session = await store.createSession({ campaignId: c.id, name: 'Session 1' });
+    store.flushPendingWrite();
+    const raw = JSON.parse(fs.readFileSync(path.join(tempDir, 'data.json'), 'utf-8'));
+    raw.sessionEnvironments.push({
+      id: 'legacy-env',
+      campaignId: c.id,
+      sessionId: session.id,
+      environmentId: 'x',
+      label: 'Old Cave',
+      name: 'Cave',
+      impulses: ['Ambush'],
+      // potentialAdversaries deliberately absent.
+    });
+    fs.writeFileSync(path.join(tempDir, 'data.json'), JSON.stringify(raw));
+    store.__resetCacheForTests();
+
+    const [presented] = store.listSessionEnvironmentsBySession(session.id).filter((e) => e.id === 'legacy-env');
+    expect(presented.potentialAdversaries).toEqual([]);
   });
 });
 

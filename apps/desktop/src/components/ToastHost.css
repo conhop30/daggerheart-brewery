@@ -1,0 +1,61 @@
+/* Bottom-left, under the Dice Tray/Roll Log which live on the right — a
+   quiet report shouldn't compete with the floating controls a GM is
+   actively reaching for during a Session. Below ConfirmHost's z-index since
+   a blocking dialog, if one happens to appear, should still win. */
+.toast-host {
+  position: fixed;
+  left: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 1900;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(22rem, calc(100vw - 2 * var(--space-3)));
+}
+
+.toast-host__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--muted);
+  border-radius: var(--radius-card);
+  padding: var(--space-2) var(--space-3);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  animation: toast-host-in 160ms var(--ease);
+}
+
+.toast-host__message {
+  flex: 1;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.toast-host__dismiss {
+  flex: none;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.2rem;
+}
+
+.toast-host__dismiss:hover {
+  color: var(--ink);
+}
+
+@keyframes toast-host-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
