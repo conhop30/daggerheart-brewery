@@ -840,12 +840,23 @@ const loot = makeCollection('loot', {
   }),
 });
 
+// Same roll/lookup number as Loot's `value` (see validateLoot above) — the
+// two collections share SimpleNameDescriptionForm/NameDescriptionCard, so
+// giving Consumable the same field name is what makes that sharing work
+// without a type-specific branch in either.
+function validateConsumable(store, data) {
+  validateGameSetRef(store, data);
+  clampNumber(data, 'value', { min: 1 });
+}
+
 const consumables = makeCollection('consumables', {
-  validate: validateGameSetRef,
+  validate: validateConsumable,
+  present: (_store, record) => ({ ...record, value: record.value ?? null }),
   buildRecord: (data) => ({
     id: randomUUID(),
     name: data.name,
     description: data.description ?? null,
+    value: data.value ?? null,
     gameSetId: data.gameSetId,
   }),
 });

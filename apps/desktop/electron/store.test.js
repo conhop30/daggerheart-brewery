@@ -391,6 +391,15 @@ describe('Loot / Consumable', () => {
     const updated = await store.updateLoot(withoutValue.id, { value: 0.6 });
     expect(updated.value).toBe(1);
   });
+
+  it('Consumable accepts the same roll/lookup value as Loot', async () => {
+    const gs = await store.createGameSet({ name: 'Core' });
+    const withValue = await store.createConsumable({ name: 'Minor Health Potion', value: 7, gameSetId: gs.id });
+    expect(withValue.value).toBe(7);
+
+    const withoutValue = await store.createConsumable({ name: 'Homebrew Elixir', gameSetId: gs.id });
+    expect(withoutValue.value).toBeNull();
+  });
 });
 
 describe('CampaignFrame', () => {

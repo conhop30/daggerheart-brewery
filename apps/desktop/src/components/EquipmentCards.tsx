@@ -17,10 +17,10 @@ export function totalEntries(entries: { COMMON: unknown[]; UNCOMMON: unknown[]; 
   return RARITIES.reduce((sum, rarity) => sum + entries[rarity].length, 0);
 }
 
-// Loot and Consumable are both "name + optional description, nothing else"
-// (Loot also has an optional `value` — the corebook's own roll/lookup
-// number, shown only when set, Consumable never has one) — one card does
-// for both rather than two near-identical copies.
+// Loot and Consumable are both "name + optional description, plus an
+// optional `value` — the corebook's own roll/lookup number, shown only
+// when set" — one card does for both rather than two near-identical
+// copies.
 export const NameDescriptionCard = memo(function NameDescriptionCard({
   item,
   onEdit,

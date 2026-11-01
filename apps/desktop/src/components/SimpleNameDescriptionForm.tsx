@@ -9,7 +9,7 @@ interface NameDescriptionRecord {
   id: string;
   name: string;
   description: string | null;
-  /** Loot's corebook roll/lookup number — absent on types that don't have one, like Consumable. */
+  /** The corebook's roll/lookup number — both Loot and Consumable have one; TableDetail's edit-only callers don't pass it through at all. */
   value?: number | null;
   gameSetId: string;
 }
@@ -19,7 +19,7 @@ interface SimpleNameDescriptionFormProps<T extends NameDescriptionRecord> {
   submitLabel: string;
   /** Pass an existing record to edit it; omit to create a new one. */
   initial?: T | null;
-  /** Shows the numeric "Value" field — only Loot has one; Consumable omits this. */
+  /** Shows the numeric "Value" field — Loot and Consumable both pass this; TableDetail's own inline rename form omits it. */
   showValue?: boolean;
   /** Only needed when this form might be used to create — an edit-only caller (e.g. TableDetail) can omit it. */
   create?: (body: { name: string; description?: string; value?: number | null; gameSetId: string }) => Promise<T>;

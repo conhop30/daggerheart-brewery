@@ -9,6 +9,7 @@ import type { EquipmentView } from '../lib/equipmentView';
 
 const CONSUMABLE_COLUMNS: EquipmentTableColumn<Consumable>[] = [
   { key: 'name', label: 'Name', render: (c) => c.name, width: '1fr', emphasize: true },
+  { key: 'value', label: 'Value', render: (c) => dash(c.value), align: 'center', width: '0.5fr' },
   { key: 'description', label: 'Description', render: (c) => dash(c.description), width: '2.5fr' },
 ];
 
@@ -39,6 +40,7 @@ export default function ConsumablesSection({
           <SimpleNameDescriptionForm
             title="Consumable"
             submitLabel="Create Consumable"
+            showValue
             create={consumablesApi.create}
             update={consumablesApi.update}
             onSaved={(saved) => {
@@ -54,6 +56,7 @@ export default function ConsumablesSection({
           <SimpleNameDescriptionForm
             title="Consumable"
             submitLabel="Create Consumable"
+            showValue
             initial={editingConsumable}
             create={consumablesApi.create}
             update={consumablesApi.update}
@@ -75,6 +78,7 @@ export default function ConsumablesSection({
           <SimpleNameDescriptionForm
             title="Consumable"
             submitLabel="Create Consumable"
+            showValue
             initial={c}
             create={consumablesApi.create}
             update={consumablesApi.update}
