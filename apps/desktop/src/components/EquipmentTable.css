@@ -35,6 +35,15 @@
   min-width: 0;
 }
 
+/* Sticky on the cells themselves, not the row — .equipment-table__row is
+   `display: contents` (see the note above), so it generates no box of its
+   own for `position: sticky` to apply to; each head cell is a real box and
+   stickies independently, which reads the same since they share one top
+   offset. Same offset as the app's other secondary-nav stickies (see
+   CampaignFrameView's .frame-view__jump) so this clears the app bar
+   instead of hiding under it. An explicit background is needed here only
+   (every other row relies on the page showing through, or its own zebra
+   tint) because this one floats over scrolled-past rows once stuck. */
 .equipment-table__cell--head {
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -45,6 +54,10 @@
   padding-top: 0;
   padding-bottom: 0.6rem;
   border-bottom: 2px solid var(--hope);
+  position: sticky;
+  top: 5rem;
+  z-index: 10;
+  background: var(--void);
 }
 
 .equipment-table__cell--emphasize {
