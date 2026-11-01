@@ -42,15 +42,6 @@ as of commit `d1a8669`.
       music) are still the operating system's own and can't be restyled —
       that limit isn't going away.
 
-## Waiting on Connor
-
-- [ ] **Loot items' own roll/lookup Value (2026-11-01).** All 60 Loot
-      records exist but none have their Value (the corebook roll number)
-      filled in — Connor's original source for that list didn't make it
-      into this conversation. Core + Hope & Fear Consumables (120 records,
-      each with its Value) are in. Don't guess Loot's numbers from name
-      order; wait for Connor to resupply them the same way.
-
 ## Parked (Connor's call, don't raise again unprompted)
 
 - Condense / Standard / Expand stay as options beside Table.
