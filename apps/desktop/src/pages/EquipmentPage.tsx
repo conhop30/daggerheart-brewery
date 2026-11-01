@@ -11,9 +11,27 @@ import ConsumablesSection from '../components/ConsumablesSection';
 import LootTablesSection from '../components/LootTablesSection';
 import ConsumableTablesSection from '../components/ConsumableTablesSection';
 import TableDetail from '../components/TableDetail';
+import { slugifyTitle } from '../components/EquipmentSection';
 import { loadEquipmentView, saveEquipmentView, type EquipmentView } from '../lib/equipmentView';
 import '../components/SegmentedToggle.css';
 import './BrowsePage.css';
+
+// Mirrors the titles each *Section component below passes to EquipmentSection
+// — kept here rather than threaded back up as props, since the jump nav only
+// needs the same slug EquipmentSection already derives, not a live ref.
+const JUMP_LINKS = [
+  'Primary Weapons',
+  'Secondary Weapons',
+  'Armor',
+  'Loot',
+  'Consumables',
+  'Loot Tables',
+  'Consumable Tables',
+];
+
+function jumpTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
 // Each entity type's own gallery/form/table wiring lives in its own
 // Section component now (see src/components/*Section.tsx) — this page only
@@ -107,12 +125,28 @@ export default function EquipmentPage() {
         </div>
       </div>
 
-      <WeaponsSection view={view} />
-      <ArmorSection view={view} />
-      <LootSection loot={loot} view={view} />
-      <ConsumablesSection consumables={consumables} view={view} />
-      <LootTablesSection lootTables={lootTables} actions={lootTableActions} />
-      <ConsumableTablesSection consumableTables={consumableTables} actions={consumableTableActions} />
+      <div className="browse-page__layout">
+        <nav className="browse-page__jump" aria-label="Tables">
+          {JUMP_LINKS.map((label) => (
+            <button
+              key={label}
+              type="button"
+              className="browse-page__jump-link"
+              onClick={() => jumpTo(slugifyTitle(label))}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div>
+          <WeaponsSection view={view} />
+          <ArmorSection view={view} />
+          <LootSection loot={loot} view={view} />
+          <ConsumablesSection consumables={consumables} view={view} />
+          <LootTablesSection lootTables={lootTables} actions={lootTableActions} />
+          <ConsumableTablesSection consumableTables={consumableTables} actions={consumableTableActions} />
+        </div>
+      </div>
     </div>
   );
 }

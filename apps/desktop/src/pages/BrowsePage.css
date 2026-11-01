@@ -4,6 +4,71 @@
   padding: var(--space-4);
 }
 
+/* Equipment is the one page with enough stacked tables that a page-level
+   jump nav earns its keep — same idiom as Campaign Frames' section jump
+   (see CampaignFrameView.css), not reused directly since that nav also
+   carries frame-only controls. */
+.browse-page__layout {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.browse-page__jump {
+  position: sticky;
+  top: 5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border-left: 1px solid var(--hairline);
+}
+
+.browse-page__jump-link {
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  margin-left: -1px;
+  padding: 5px 0 5px var(--space-2);
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    color 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+
+.browse-page__jump-link:hover {
+  color: var(--ink);
+  border-left-color: var(--hairline);
+}
+
+@media (max-width: 880px) {
+  .browse-page__layout {
+    grid-template-columns: 1fr;
+  }
+
+  .browse-page__jump {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-left: none;
+    border-bottom: 1px solid var(--hairline);
+    padding-bottom: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .browse-page__jump-link {
+    border-left: none;
+    padding: 4px var(--space-1);
+  }
+}
+
 .browse-page__header {
   display: flex;
   align-items: baseline;

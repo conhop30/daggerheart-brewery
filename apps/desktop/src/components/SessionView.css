@@ -37,6 +37,7 @@
   font-family: var(--font-display);
   font-size: 1.8rem;
   margin-bottom: 0;
+  cursor: text;
 }
 
 .session-view__header-actions {

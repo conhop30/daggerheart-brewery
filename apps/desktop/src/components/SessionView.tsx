@@ -499,7 +499,13 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
         </div>
       ) : (
         <div className="session-view__header">
-          <h1 className="session-view__title">{session.name}</h1>
+          <h1
+            className="session-view__title"
+            title="Double-click to rename"
+            onDoubleClick={() => setEditing(true)}
+          >
+            {session.name}
+          </h1>
           <div className="session-view__header-actions">
             <button type="button" className="session-view__header-action" onClick={() => setEditing(true)}>
               Rename

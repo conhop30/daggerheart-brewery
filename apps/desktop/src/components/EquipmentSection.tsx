@@ -42,6 +42,14 @@ interface EquipmentSectionProps<T extends { id: string }> {
   cardsLayout?: 'list' | 'grid';
 }
 
+/** "Primary Weapons" -> "primary-weapons" — a stable anchor id a page-level jump nav can scroll to without this section needing to know that nav exists. */
+export function slugifyTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 // The skeleton every Equipment section shares — header + add button(s),
 // an optional inline create/edit form, loading/error states, an optional
 // filter bar, and a Cards-vs-Table switch — factored out so each
@@ -68,7 +76,7 @@ export default function EquipmentSection<T extends { id: string }>({
   const showCards = !table || table.view === 'cards';
 
   return (
-    <div className="browse-page__section">
+    <div className="browse-page__section" id={slugifyTitle(title)}>
       <div className="browse-page__section-header">
         <h2 className="browse-page__section-title">{title}</h2>
         <div className="browse-page__section-actions">{addButtons}</div>
