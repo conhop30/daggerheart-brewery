@@ -321,6 +321,9 @@ function normalizeStore(store) {
   for (const session of store.sessions) {
     for (const entry of session.lootLog ?? []) if (!entry.id) entry.id = randomUUID();
   }
+  let movedRange = false;
+  for (const weapon of store.weapons) if (moveRangeOutOfFeature(weapon)) movedRange = true;
+  if (movedRange) scheduleWrite(store);
 }
 
 // Loads the store now (rather than on the first IPC call) so main.js can
@@ -931,6 +934,26 @@ const weapons = makeCollection('weapons', {
     gameSetId: data.gameSetId,
   }),
 });
+
+// Weapons written before Weapon had a `range` field (2026-10-27) carry
+// their range as the opening of the Feature text instead: "Range: Melee.
+// Reliable: +1 to attack rolls". This moves it into `range` and leaves the
+// rest of the Feature alone. Only a recognised band is moved, and only when
+// `range` is empty or already says the same thing; any other Feature is
+// left exactly as written. Safe to run on every load: a fixed record no
+// longer matches.
+const RANGE_IN_FEATURE = /^\s*Range:\s*([A-Za-z_ ]+?)\s*\.\s*/i;
+function moveRangeOutOfFeature(weapon) {
+  const match = RANGE_IN_FEATURE.exec(weapon.feature ?? '');
+  if (!match) return;
+  const range = match[1].trim().toUpperCase().replace(/\s+/g, '_');
+  if (!WEAPON_RANGES.includes(range)) return;
+  if (weapon.range && weapon.range !== range) return;
+  weapon.range = range;
+  const rest = weapon.feature.slice(match[0].length).trim();
+  weapon.feature = rest || null;
+  return true;
+}
 
 const armors = makeCollection('armors', {
   validate: validateArmor,

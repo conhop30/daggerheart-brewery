@@ -2579,3 +2579,47 @@ describe('Import checks', () => {
     }
   });
 });
+
+describe('Weapon range written into the Feature', () => {
+  function loadWithWeapons(weapons) {
+    const raw = store.emptyStore();
+    raw.weapons = weapons.map((w, i) => ({ id: `w${i}`, weaponSlot: 'PRIMARY', name: `W${i}`, burden: 'ONE_HANDED', gameSetId: 'gs', ...w }));
+    fs.writeFileSync(path.join(tempDir, 'data.json'), JSON.stringify(raw));
+    store.__resetCacheForTests();
+    return store.listWeapons();
+  }
+
+  it('moves "Range: X." out of the Feature into range, in either spelling, keeping the rest', () => {
+    const [a, b, c] = loadWithWeapons([
+      { feature: 'Range: Very Close. Startling: Mark a Stress to crack the whip.' },
+      { feature: 'Range: VERY_FAR. Reliable: +1 to attack rolls' },
+      { feature: 'Range: Melee.' },
+    ]);
+    expect([a.range, a.feature]).toEqual(['VERY_CLOSE', 'Startling: Mark a Stress to crack the whip.']);
+    expect([b.range, b.feature]).toEqual(['VERY_FAR', 'Reliable: +1 to attack rolls']);
+    expect([c.range, c.feature]).toEqual(['MELEE', null]);
+  });
+
+  it('leaves a Feature alone when the range is unknown, already different, or only mentioned later', () => {
+    const [a, b, c] = loadWithWeapons([
+      { feature: 'Range: Touch. Odd.' },
+      { range: 'FAR', feature: 'Range: Melee. Mixed up.' },
+      { range: 'MELEE', feature: 'Paired: +2 to targets within Melee range' },
+    ]);
+    expect([a.range, a.feature]).toEqual([null, 'Range: Touch. Odd.']);
+    expect([b.range, b.feature]).toEqual(['FAR', 'Range: Melee. Mixed up.']);
+    expect([c.range, c.feature]).toEqual(['MELEE', 'Paired: +2 to targets within Melee range']);
+  });
+
+  it('persists the fix, and an imported weapon gets the same treatment', async () => {
+    loadWithWeapons([{ feature: 'Range: Close. Hooked.' }]);
+    store.flushPendingWrite();
+    expect(JSON.parse(fs.readFileSync(path.join(tempDir, 'data.json'), 'utf-8')).weapons[0].range).toBe('CLOSE');
+
+    await store.importSnapshot({
+      weapons: [{ id: 'imp', weaponSlot: 'PRIMARY', name: 'Imported', burden: 'ONE_HANDED', gameSetId: 'gs', feature: 'Range: Far.' }],
+    });
+    const imported = store.listWeapons().find((w) => w.id === 'imp');
+    expect([imported.range, imported.feature]).toEqual(['FAR', null]);
+  });
+});
