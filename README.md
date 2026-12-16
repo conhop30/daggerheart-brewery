@@ -291,7 +291,8 @@ content above, as opposed to authoring it. Delivered in three phases:
   stepper. One page, not a tab switch: the
   combatant grid is always on screen, with a Loot Roller (wired directly
   to Phase 2's tables, appending every roll to a reverse-chronological
-  session log) alongside the Music panel and a condensed Adversary
+  session log, which also takes items searched for by hand or sent from
+  the Equipment page) alongside the Music panel and a condensed Adversary
   readout in the sidebar. The board itself is split into **Combat tabs**
   (drag to reorder, double-click to rename), each with its own Adversary/
   Environment roster, so several encounters can be prepped ahead without
@@ -694,6 +695,11 @@ session of this project), set `DAGGERHEART_DEV_PORT` to another port for
       explicitly for a fight spanning a real session break
 - [x] Session Notes format live as Markdown is typed (Tiptap), with a
       raw-Markdown toggle and a per-tab 2-column reflow
+- [x] Equipment into play: any Weapon, Armor, Loot or Consumable can be
+      sent to a Campaign (landing in its latest Session's loot log, or a
+      new Session 1), or searched for and added from inside a Session
+- [x] Crash-safe saving: the data file is written through a temp file
+      with a backup kept, and recovered from either if a write is cut off
 - [ ] A table view for Heritage and Optional Mechanics (a shared card
       grid today)
 - [ ] Campaign Frame maps, and using a frame's mechanics inside a live
