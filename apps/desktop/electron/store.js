@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const carry = require('./carry.js');
 
 // Read lazily (not frozen into a top-level const) so tests can point this
@@ -142,9 +142,47 @@ function buildSeedStore() {
   return store;
 }
 
+// data.json is the user's whole database, so it is never written in place: a
+// crash, power cut or antivirus lock halfway through writeFileSync used to
+// leave it truncated, and the next launch couldn't parse it at all. Instead
+// the new contents go to data.json.tmp and are flushed to the disk, the
+// current data.json becomes data.json.bak, and the temp file is renamed
+// into place. At every moment one of the three is a complete store, and
+// readStoreFromDisk knows to look for it (see storeCandidates).
+function getTempPath() {
+  return `${getStorePath()}.tmp`;
+}
+function getBackupPath() {
+  return `${getStorePath()}.bak`;
+}
+
+// Windows can refuse a rename for a moment while an antivirus scanner or the
+// search indexer has the file open, so a busy file is retried briefly.
+function renameWithRetry(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      if (attempt >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (attempt + 1));
+    }
+  }
+}
+
 function writeStoreToDisk(store) {
   fs.mkdirSync(getStoreDir(), { recursive: true });
-  fs.writeFileSync(getStorePath(), JSON.stringify(store, null, 2), 'utf-8');
+  const target = getStorePath();
+  const temp = getTempPath();
+  fs.writeFileSync(temp, JSON.stringify(store, null, 2), 'utf-8');
+  const fd = fs.openSync(temp, 'r+');
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (fs.existsSync(target)) renameWithRetry(target, getBackupPath());
+  renameWithRetry(temp, target);
 }
 
 // mutate() used to call writeStoreToDisk synchronously on every single
@@ -165,9 +203,11 @@ function scheduleWrite(store) {
   const now = Date.now();
   if (!writeDeadline) writeDeadline = now + WRITE_MAX_WAIT_MS;
   clearTimeout(writeTimer);
-  writeTimer = setTimeout(flushPendingWrite, Math.max(0, Math.min(WRITE_DEBOUNCE_MS, writeDeadline - now)));
+  writeTimer = setTimeout(flushFromTimer, Math.max(0, Math.min(WRITE_DEBOUNCE_MS, writeDeadline - now)));
 }
 
+// Throws if the write fails. Called directly on quit (main.js reports the
+// failure there); the debounce timer goes through flushFromTimer instead.
 function flushPendingWrite() {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
@@ -175,13 +215,90 @@ function flushPendingWrite() {
   if (cache) writeStoreToDisk(cache);
 }
 
+// A failed background write used to throw out of a timer: the edit stayed in
+// memory, the screen looked saved, and nothing said otherwise. Now the write
+// is retried until it succeeds, and the handler main.js registers is told
+// once each time saving starts failing (not on every retry).
+const WRITE_RETRY_MS = 5000;
+let writeErrorHandler = null;
+let writeFailing = false;
+
+function setWriteErrorHandler(handler) {
+  writeErrorHandler = handler;
+}
+
+function flushFromTimer() {
+  try {
+    flushPendingWrite();
+    writeFailing = false;
+  } catch (err) {
+    if (!writeTimer) writeTimer = setTimeout(flushFromTimer, WRITE_RETRY_MS);
+    if (!writeFailing && writeErrorHandler) writeErrorHandler(err);
+    writeFailing = true;
+  }
+}
+
+// Where a store might be found, best first. data.json missing while
+// data.json.tmp exists means a write was interrupted between its two
+// renames; the temp file was already complete and flushed by then.
+function storeCandidates() {
+  return [getStorePath(), getTempPath(), getBackupPath()];
+}
+
+function tryReadStoreFile(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// Set when the last load had to fall back from data.json; see takeLoadReport.
+let loadReport = null;
+
 function readStoreFromDisk() {
-  if (!fs.existsSync(getStorePath())) {
+  const candidates = storeCandidates();
+  if (!candidates.some((p) => fs.existsSync(p))) {
     const seeded = buildSeedStore();
     writeStoreToDisk(seeded);
     return seeded;
   }
-  const store = JSON.parse(fs.readFileSync(getStorePath(), 'utf-8'));
+  let store = null;
+  let source = null;
+  for (const candidate of candidates) {
+    store = tryReadStoreFile(candidate);
+    if (store) {
+      source = candidate;
+      break;
+    }
+  }
+  if (!store) {
+    // Never fall back to seeding here: that would replace the user's data
+    // with a fresh store the moment anything is saved.
+    throw new Error(
+      `Your data file (${getStorePath()}) could not be read, and no usable backup was found next to it. ` +
+        'Nothing has been changed on disk.'
+    );
+  }
+  if (source !== getStorePath()) {
+    // Keep a damaged data.json aside rather than letting the next write's
+    // rotation turn it into the backup.
+    let keptAs = null;
+    if (fs.existsSync(getStorePath())) {
+      keptAs = `${getStorePath()}.damaged-${Date.now()}`;
+      renameWithRetry(getStorePath(), keptAs);
+    }
+    loadReport = { recoveredFrom: source, damagedFileKeptAs: keptAs };
+    scheduleWrite(store);
+  }
+  normalizeStore(store);
+  return store;
+}
+
+// Brings a store, from disk or from an import, up to the current shape.
+function normalizeStore(store) {
   // Forward-compat: a store written before some collection existed (e.g. an
   // install from before Cards were added) won't have that key at all.
   // Backfill it as empty rather than letting every list()/create() on it
@@ -204,7 +321,16 @@ function readStoreFromDisk() {
   for (const session of store.sessions) {
     for (const entry of session.lootLog ?? []) if (!entry.id) entry.id = randomUUID();
   }
-  return store;
+}
+
+// Loads the store now (rather than on the first IPC call) so main.js can
+// report an unreadable file at launch. Returns what the load had to recover
+// from, if anything, once.
+function loadStore() {
+  getCache();
+  const report = loadReport;
+  loadReport = null;
+  return report;
 }
 
 // One-time migration: SessionAdversaries/SessionEnvironments used to be
@@ -234,6 +360,16 @@ function readStoreFromDisk() {
 // the fix by definition, and nothing created afterward (by the new flat
 // create(), which never sets `sessionScopedCarryMigrated` back off) is ever
 // run through this again.
+//
+// Each migrated row's id is derived from its lineage and Session rather than
+// random, so importing the same pre-migration export twice (which runs this
+// on the imported rows — see importSnapshot) upserts onto the same rows
+// instead of adding a second copy of every board.
+function migratedRowId(key, lineageId, sessionId) {
+  const hex = createHash('sha1').update(`${key}:${lineageId}:${sessionId}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 function migrateCarriedSessionScopedRecords(store, key) {
   const rows = store[key];
   const migrated = [];
@@ -244,7 +380,7 @@ function migrateCarriedSessionScopedRecords(store, key) {
     for (const sessionId of order) {
       for (const resolved of carry.resolveVersions(versions, order, sessionId)) {
         const { carried: _carried, id: _lineageId, sessionId: _origSessionId, campaignId: _origCampaignId, ...rest } = resolved;
-        migrated.push({ ...rest, id: randomUUID(), campaignId: campaign.id, sessionId });
+        migrated.push({ ...rest, id: migratedRowId(key, resolved.id, sessionId), campaignId: campaign.id, sessionId });
       }
     }
   }
@@ -2346,33 +2482,103 @@ function removeMusicTrack(id) {
 // by the imported version, a new id is added. This is a deliberately
 // simple substitute for real sync (see spec Section 6): no conflict
 // resolution, no timestamps, last-imported-wins.
+//
+// An import is checked as a whole before anything is written, and either
+// lands completely or not at all. The check is structural (a record is an
+// object with an id, and a name where the store looks records up by name),
+// not a rerun of each collection's create() rules: those check references
+// in creation order and would turn away legitimate exports from older
+// versions of the app.
 
 function exportSnapshot() {
   return getCache();
 }
 
+// Collections whose records are always created with a name, and which
+// create()/rename look up by name, so a nameless record would break them.
+// (Versioned collections are absent: their tombstone rows carry no name.)
+const NAMED_COLLECTIONS = [
+  'gameSets', 'domains', 'heroClasses', 'subclasses', 'cards', 'adversaries', 'environments', 'weapons', 'armors',
+  'loot', 'consumables', 'communities', 'ancestries', 'transformations', 'campaignFrames', 'campaigns',
+  'lootTables', 'consumableTables', 'sessions', 'musicRegions',
+];
+
+// Fields that travel in an export file but are never stored: main.js writes
+// a campaign image's embedded bytes back to disk and only the file name stays.
+const TRANSPORT_ONLY_FIELDS = { campaignImages: ['imageData'] };
+
+/** Throws if `incoming` is not an export this store can take. Writes nothing. */
+function checkSnapshot(incoming) {
+  const invalid = (detail) => new Error(`That file is not a valid Daggerheart Brewery export (${detail}).`);
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+    throw new Error('That file is not a valid Daggerheart Brewery export.');
+  }
+  for (const key of COLLECTIONS) {
+    const records = incoming[key];
+    if (records === undefined) continue;
+    if (!Array.isArray(records)) throw invalid(`bad "${key}"`);
+    const seen = new Set();
+    records.forEach((record, index) => {
+      if (!record || typeof record !== 'object' || Array.isArray(record)) throw invalid(`"${key}" item ${index + 1} is not a record`);
+      if (typeof record.id !== 'string' || !record.id.trim()) throw invalid(`"${key}" item ${index + 1} has no id`);
+      if (seen.has(record.id)) throw invalid(`"${key}" has two records with id ${record.id}`);
+      seen.add(record.id);
+      if (NAMED_COLLECTIONS.includes(key) && (typeof record.name !== 'string' || !record.name.trim())) {
+        throw invalid(`"${key}" item ${index + 1} has no name`);
+      }
+    });
+  }
+}
+
+function upsertAll(list, records) {
+  const result = [...list];
+  for (const record of records) {
+    const index = result.findIndex((r) => r.id === record.id);
+    if (index >= 0) result[index] = record;
+    else result.push(record);
+  }
+  return result;
+}
+
 function importSnapshot(incoming) {
   return mutate((store) => {
-    if (!incoming || typeof incoming !== 'object') {
-      throw new Error('That file is not a valid Daggerheart Brewery export.');
-    }
+    checkSnapshot(incoming);
+
+    const records = {};
     for (const key of COLLECTIONS) {
-      if (incoming[key] !== undefined && !Array.isArray(incoming[key])) {
-        throw new Error(`That file is not a valid Daggerheart Brewery export (bad "${key}").`);
+      const strip = TRANSPORT_ONLY_FIELDS[key] ?? [];
+      records[key] = (incoming[key] ?? []).map((record) => {
+        const copy = { ...record };
+        for (const field of strip) delete copy[field];
+        return copy;
+      });
+    }
+
+    // An export written before the session board stopped carrying forward
+    // holds its board in the old versioned shape. Loaded as-is, each Session
+    // would show only the few rows tagged with its own id, the same loss
+    // the on-disk migration exists to prevent, so the imported rows get the
+    // same one-time resolution, against the Campaigns and Sessions they'll
+    // sit beside once imported.
+    if (!incoming.sessionScopedCarryMigrated) {
+      const view = {
+        campaigns: upsertAll(store.campaigns, records.campaigns),
+        sessions: upsertAll(store.sessions, records.sessions),
+      };
+      for (const key of SESSION_SCOPED) {
+        if (records[key].length === 0) continue;
+        view[key] = records[key];
+        migrateCarriedSessionScopedRecords(view, key);
+        records[key] = view[key];
       }
     }
 
     let importedCount = 0;
     for (const key of COLLECTIONS) {
-      for (const record of incoming[key] ?? []) {
-        if (!record || !record.id) continue;
-        const list = store[key];
-        const index = list.findIndex((r) => r.id === record.id);
-        if (index >= 0) list[index] = record;
-        else list.push(record);
-        importedCount++;
-      }
+      store[key] = upsertAll(store[key], records[key]);
+      importedCount += records[key].length;
     }
+    normalizeStore(store);
     return { importedCount };
   });
 }
@@ -2387,6 +2593,9 @@ function __resetCacheForTests() {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
   writeDeadline = null;
+  writeFailing = false;
+  writeErrorHandler = null;
+  loadReport = null;
 }
 
 module.exports = {
@@ -2517,6 +2726,9 @@ module.exports = {
   getStoreDir,
   DEFAULT_REGION_ID,
   exportSnapshot,
+  checkSnapshot,
   importSnapshot,
   flushPendingWrite,
+  setWriteErrorHandler,
+  loadStore,
 };

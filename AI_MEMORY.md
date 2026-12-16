@@ -149,6 +149,18 @@ now needs `pointer-events: none` on its own container (re-enabled per
 button) since it's a `position: fixed` overlay that can visually land on
 top of real page content, which used to just eat the click.
 
+Data file safety (2026-12-15): `data.json` is never written in place.
+`writeStoreToDisk` writes `data.json.tmp`, fsyncs it, rotates the old file
+to `data.json.bak`, then renames the temp file in. On load the store tries
+`data.json`, then `.tmp`, then `.bak`; a damaged `data.json` is kept as
+`data.json.damaged-<time>`, and it never reseeds over an unreadable file.
+`main.js` loads the store before opening a window (`loadStoreOrQuit`) and
+tells the user about a recovery, a failed load, or failing background saves
+(`setWriteErrorHandler`; saves retry every 5s). Import is checked as a whole
+first (`checkSnapshot`: records are objects with unique ids, and names where
+the store looks them up by name), runs the old-board migration on
+pre-migration exports with stable ids, and lands all-or-nothing.
+
 One architecture note worth keeping here specifically: `electron/main.js`
 now calls `app.setPath('userData', ...)` whenever `DAGGERHEART_STORE_DIR`
 is set, so a renderer's `localStorage` (Theme/Palette/Text Size/Music

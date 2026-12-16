@@ -2430,3 +2430,152 @@ describe('Carrying data across Sessions', () => {
     });
   });
 });
+
+describe('crash-safe disk writes', () => {
+  const dataPath = () => path.join(tempDir, 'data.json');
+
+  it('a write goes through a temp file and keeps the previous data.json as data.json.bak', async () => {
+    await store.createGameSet({ name: 'First' });
+    store.flushPendingWrite();
+    await store.createGameSet({ name: 'Second' });
+    store.flushPendingWrite();
+    expect(fs.existsSync(`${dataPath()}.tmp`)).toBe(false);
+    expect(JSON.parse(fs.readFileSync(dataPath(), 'utf-8')).gameSets).toHaveLength(2);
+    expect(JSON.parse(fs.readFileSync(`${dataPath()}.bak`, 'utf-8')).gameSets).toHaveLength(1);
+  });
+
+  it('a truncated data.json is recovered from the backup, and the damaged file is kept aside', async () => {
+    await store.createGameSet({ name: 'Saved' });
+    store.flushPendingWrite();
+    await store.createGameSet({ name: 'Saved again' });
+    store.flushPendingWrite();
+    fs.writeFileSync(dataPath(), '{"gameSets": [{"id": "a", "na');
+    store.__resetCacheForTests();
+
+    const report = store.loadStore();
+    expect(report.recoveredFrom).toBe(`${dataPath()}.bak`);
+    expect(fs.readFileSync(report.damagedFileKeptAs, 'utf-8')).toContain('"na');
+    expect(store.listGameSets().map((g) => g.name)).toEqual(['Saved']);
+    expect(store.loadStore()).toBeNull(); // reported once
+  });
+
+  it('a write interrupted between its two renames is picked up from data.json.tmp, not reseeded', async () => {
+    await store.createGameSet({ name: 'Mine' });
+    store.flushPendingWrite();
+    fs.renameSync(dataPath(), `${dataPath()}.tmp`);
+    store.__resetCacheForTests();
+
+    expect(store.loadStore().recoveredFrom).toBe(`${dataPath()}.tmp`);
+    expect(store.listGameSets().map((g) => g.name)).toEqual(['Mine']);
+  });
+
+  it('an unreadable data.json with no usable backup stops the load and changes nothing on disk', () => {
+    fs.writeFileSync(dataPath(), 'not json');
+    store.__resetCacheForTests();
+
+    expect(() => store.loadStore()).toThrow('could not be read');
+    expect(fs.readFileSync(dataPath(), 'utf-8')).toBe('not json');
+    expect(fs.readdirSync(tempDir)).toEqual(['data.json']);
+  });
+
+  it('a failed background write is reported once, retried, and succeeds once the disk recovers', async () => {
+    vi.useFakeTimers();
+    try {
+      const onError = vi.fn();
+      store.setWriteErrorHandler(onError);
+      const diskFull = () => {
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      };
+      const writeSpy = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(diskFull).mockImplementationOnce(diskFull);
+
+      await store.createGameSet({ name: 'Unsaved' });
+      await vi.advanceTimersByTimeAsync(300); // debounced write: fails
+      expect(onError).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000); // first retry: fails again, not reported again
+      expect(onError).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000); // second retry: the disk is back
+      writeSpy.mockRestore();
+
+      expect(JSON.parse(fs.readFileSync(dataPath(), 'utf-8')).gameSets.map((g) => g.name)).toEqual(['Unsaved']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('Import checks', () => {
+  it('rejects the whole file when one record has no id, importing nothing from it', async () => {
+    await expect(
+      store.importSnapshot({
+        domains: [{ id: 'good', name: 'Blade', gameSetId: 'gs-1' }],
+        weapons: [{ name: 'No id' }],
+      })
+    ).rejects.toThrow('"weapons" item 1 has no id');
+    expect(store.listDomains()).toHaveLength(0);
+  });
+
+  it('rejects a record the store looks up by name when it has no name', async () => {
+    await expect(store.importSnapshot({ adversaries: [{ id: 'a1', name: '  ' }] })).rejects.toThrow('has no name');
+  });
+
+  it('rejects two records with the same id in one collection', async () => {
+    await expect(
+      store.importSnapshot({ loot: [{ id: 'x', name: 'A' }, { id: 'x', name: 'B' }] })
+    ).rejects.toThrow('two records with id x');
+  });
+
+  it('checkSnapshot runs the same checks without touching the store', () => {
+    expect(() => store.checkSnapshot({ cards: [42] })).toThrow('"cards" item 1 is not a record');
+    expect(() => store.checkSnapshot({ cards: [] })).not.toThrow();
+  });
+
+  it("does not store a campaign image's embedded bytes, and leaves the caller's object alone", async () => {
+    const image = { id: 'img-1', campaignId: 'c-1', fileName: 'a.png', name: 'Map', imageData: 'data:image/png;base64,AAAA' };
+    await store.importSnapshot({ campaignImages: [image] });
+    expect(store.listCampaignImages()[0].imageData).toBeUndefined();
+    expect(image.imageData).toBe('data:image/png;base64,AAAA');
+  });
+
+  it('gives an imported loot log entry an id, as loading from disk does', async () => {
+    await store.importSnapshot({
+      campaigns: [{ id: 'c-1', name: 'Wildwood' }],
+      sessions: [{ id: 's-1', campaignId: 'c-1', name: 'Session 1', lootLog: [{ itemName: 'Coin' }] }],
+    });
+    expect(store.exportSnapshot().sessions[0].lootLog[0].id).toEqual(expect.any(String));
+  });
+
+  it("an export from before the board stopped carrying is resolved per Session on import, and re-importing it doesn't duplicate", async () => {
+    const c = await store.createCampaign({ name: 'The Wildwood' });
+    const sessions = [];
+    for (let i = 1; i <= 3; i++) sessions.push(await store.createSession({ campaignId: c.id, name: `Session ${i}` }));
+    const snapshot = JSON.parse(JSON.stringify(store.exportSnapshot()));
+    delete snapshot.sessionScopedCarryMigrated;
+    snapshot.sessionAdversaries = [
+      { id: 'never-touched', campaignId: c.id, sessionId: sessions[0].id, adversaryId: 'x', name: 'Ogre A', thresholds: { major: 1, severe: 2 } },
+      { id: 'removed-in-1', campaignId: c.id, sessionId: sessions[0].id, adversaryId: 'x', name: 'Ogre B', thresholds: { major: 1, severe: 2 } },
+      { id: 'removed-in-1-tombstone', lineageId: 'removed-in-1', campaignId: c.id, sessionId: sessions[1].id, deleted: true },
+      { id: 'joined-in-1', campaignId: c.id, sessionId: sessions[1].id, adversaryId: 'x', name: 'Ogre C', thresholds: { major: 1, severe: 2 } },
+    ];
+
+    const freshDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daggerheart-import-test-'));
+    const previousDir = process.env.DAGGERHEART_STORE_DIR;
+    process.env.DAGGERHEART_STORE_DIR = freshDir;
+    store.__resetCacheForTests();
+    fs.writeFileSync(path.join(freshDir, 'data.json'), JSON.stringify(store.emptyStore()));
+    try {
+      const namesIn = (i) => store.listSessionAdversariesBySession(sessions[i].id).map((a) => a.name).sort();
+      await store.importSnapshot(snapshot);
+      expect(namesIn(0)).toEqual(['Ogre A', 'Ogre B']);
+      expect(namesIn(1)).toEqual(['Ogre A', 'Ogre C']);
+      expect(namesIn(2)).toEqual(['Ogre A', 'Ogre C']);
+
+      await store.importSnapshot(snapshot);
+      expect(namesIn(0)).toEqual(['Ogre A', 'Ogre B']);
+      expect(namesIn(1)).toEqual(['Ogre A', 'Ogre C']);
+    } finally {
+      process.env.DAGGERHEART_STORE_DIR = previousDir;
+      store.__resetCacheForTests();
+      fs.rmSync(freshDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -352,7 +352,14 @@ ipcMain.handle('store:import', async (event) => {
     properties: ['openFile'],
   });
   if (canceled || filePaths.length === 0) return { canceled: true };
-  const incoming = JSON.parse(fs.readFileSync(filePaths[0], 'utf-8'));
+  let incoming;
+  try {
+    incoming = JSON.parse(fs.readFileSync(filePaths[0], 'utf-8'));
+  } catch {
+    throw new Error('That file is not a valid Daggerheart Brewery export (it could not be read as JSON).');
+  }
+  // Checked before any picture is written, so a rejected file leaves nothing behind.
+  store.checkSnapshot(incoming);
   importCampaignImageFiles(incoming.campaignImages);
   importFrameImageFiles(incoming.frameImages);
   const { importedCount } = await store.importSnapshot(incoming);
@@ -622,9 +629,8 @@ function importCampaignImageFiles(images) {
   fs.mkdirSync(campaignImagesDir(), { recursive: true });
   for (const image of images) {
     if (!image || typeof image.imageData !== 'string') continue;
-    const data = image.imageData;
-    delete image.imageData; // never meant to land in data.json itself
-    const match = /^data:[^;]+;base64,(.+)$/.exec(data);
+    // The store drops imageData from the record itself (see its TRANSPORT_ONLY_FIELDS).
+    const match = /^data:[^;]+;base64,(.+)$/.exec(image.imageData);
     if (!match || !/^[A-Za-z0-9-]+\.[a-z0-9]+$/.test(String(image.fileName))) continue;
     fs.writeFileSync(path.join(campaignImagesDir(), image.fileName), Buffer.from(match[1], 'base64'));
   }
@@ -818,7 +824,42 @@ ipcMain.handle('music:copyTrackToRegion', async (_event, trackId, targetRegionId
   }
 });
 
+// Loads the data file before any window opens. An unreadable file with no
+// usable backup stops the app here, with the reason, instead of opening a
+// window whose every request fails; a recovery from the backup is reported
+// so the user knows their most recent edits may be missing.
+function loadStoreOrQuit() {
+  let report;
+  try {
+    report = store.loadStore();
+  } catch (err) {
+    dialog.showErrorBox('Daggerheart Brewery could not open your data', err.message);
+    app.quit();
+    return false;
+  }
+  if (report) {
+    const kept = report.damagedFileKeptAs ? ` The damaged file was kept as ${report.damagedFileKeptAs}.` : '';
+    dialog.showMessageBox({
+      type: 'warning',
+      title: 'Data recovered from backup',
+      message: 'Your data file could not be read, so Daggerheart Brewery opened its most recent backup instead.',
+      detail: `Your last few changes before this may be missing.${kept}`,
+    });
+  }
+  return true;
+}
+
+store.setWriteErrorHandler((err) => {
+  dialog.showMessageBox({
+    type: 'error',
+    title: 'Changes are not being saved',
+    message: 'Daggerheart Brewery could not save your changes to disk. It will keep trying.',
+    detail: `${err.message}\n\nUntil this clears, keep the app open: closing it now may lose your recent changes.`,
+  });
+});
+
 app.whenReady().then(() => {
+  if (!loadStoreOrQuit()) return;
   protocol.handle('dhmedia', serveMedia);
   createWindow();
   app.on('activate', () => {
@@ -834,4 +875,10 @@ app.on('window-all-closed', () => {
 // of edits doesn't hit disk on every one — this flushes any still-pending
 // write synchronously before the app actually exits, so the last edit
 // before quitting is never lost.
-app.on('before-quit', () => store.flushPendingWrite());
+app.on('before-quit', () => {
+  try {
+    store.flushPendingWrite();
+  } catch (err) {
+    dialog.showErrorBox('Your last changes could not be saved', err.message);
+  }
+});
