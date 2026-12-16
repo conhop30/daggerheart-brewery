@@ -36,7 +36,8 @@ to the repo) — ask him for the source document if finer detail is needed.
   creative work (not for bugfixes or applying an established pattern).
 - Features/systems/components should be built detachable — removable
   without breaking the rest of the app.
-- Commit on completion (tests green, typecheck clean) without waiting to
+- Commit on completion (Vitest green, typecheck clean; e2e waits for the
+  next release) without waiting to
   be asked. **Do not push** — pushing to `origin/main` is Connor's own
   action, run by him first. (This reverses an earlier project convention
   of commit-and-push together; the newer rule wins as of 2026-10-02.)
@@ -70,10 +71,11 @@ to the repo) — ask him for the source document if finer detail is needed.
   fields should go through these, not raw `<input>`/`<textarea>`/
   `<select>`.
 - Testing: Vitest for unit tests (`electron/*.test.js`, `src/lib/*.test.ts`),
-  Playwright for e2e (`apps/desktop/e2e/*.spec.ts`). A change to a shared
-  component (TextField family, ContentCard, etc.) gets the *full* e2e
-  suite run, not a spot check — regressions in other consumers are easy
-  to miss otherwise.
+  Playwright for e2e (`apps/desktop/e2e/*.spec.ts`). Day-to-day changes
+  are verified with `tsc` and Vitest only; the full Playwright suite runs
+  only when a new version is about to be released (Connor's rule as of
+  2026-12-15). Note in the commit/hand-off when a change touches shared
+  components, IPC or the store, so the release run gives it attention.
 
 ## Current status (as of 2026-10-02)
 
