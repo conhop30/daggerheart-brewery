@@ -9,6 +9,8 @@ interface EquipmentSectionTableProps<T> {
   columns: EquipmentTableColumn<T>[];
   onEdit: (item: T) => void;
   onDelete: (item: T) => void;
+  /** Extra per-row buttons, shown before Edit — see EquipmentTable. */
+  rowActions?: (item: T) => ReactNode;
   /** True while an inline edit form for one of these rows is open above the list — suppresses the table the same way the page used to guard it with `!editingX &&`. */
   editing: boolean;
 }
@@ -106,6 +108,7 @@ export default function EquipmentSection<T extends { id: string }>({
               getKey={getKey}
               onEdit={table.onEdit}
               onDelete={table.onDelete}
+              rowActions={table.rowActions}
               emptyMessage={emptyMessage}
             />
           )

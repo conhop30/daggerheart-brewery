@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { campaignsApi, type Campaign } from '../api/campaigns';
 import { partyMembersApi, type PartyMember } from '../api/partyMembers';
 import { sessionsApi, type Session } from '../api/sessions';
+import { COLLECTION_CHANGED, LOOT_LOG_CHANGED } from '../api/client';
 import { CampaignBanner, CampaignBannerCreate } from '../components/CampaignBanner';
 import CampaignDetail from '../components/CampaignDetail';
 import CampaignForm from '../components/CampaignForm';
@@ -44,6 +45,34 @@ export default function CampaignsPage({
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<'campaigns' | 'music'>('campaigns');
+
+  // Pages stay mounted, so a Session left open here would keep showing its
+  // old loot log after an item is sent to its Campaign from the Equipment
+  // page. Only that event is listened for, not every Session write: this
+  // Session's own edits already come back through onSessionSaved, and
+  // refetching on those could overwrite a newer optimistic change.
+  const selectedSessionId = selectedSession?.id ?? null;
+  const selectedSessionCampaignId = selectedSession?.campaignId ?? null;
+  useEffect(() => {
+    if (!selectedSessionId || !selectedSessionCampaignId) return;
+    let latest = 0;
+    function onChanged(e: Event) {
+      if ((e as CustomEvent<string>).detail !== LOOT_LOG_CHANGED) return;
+      const mine = ++latest;
+      sessionsApi
+        .listByCampaign(selectedSessionCampaignId!)
+        .then((list) => {
+          const fresh = list.find((s) => s.id === selectedSessionId);
+          if (fresh && mine === latest) setSelectedSession(fresh);
+        })
+        .catch(() => {}); // the log on screen stays; the next send tries again
+    }
+    window.addEventListener(COLLECTION_CHANGED, onChanged);
+    return () => {
+      latest = -1;
+      window.removeEventListener(COLLECTION_CHANGED, onChanged);
+    };
+  }, [selectedSessionId, selectedSessionCampaignId]);
 
   // Jumping straight to a Session from the floating music player (which can
   // be reached from any page) bypasses the normal gallery -> Campaign ->

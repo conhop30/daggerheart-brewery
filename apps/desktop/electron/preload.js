@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('daggerheart', {
   listJournalEntriesByCampaign: (campaignId) =>
     ipcRenderer.invoke('store:listJournalEntriesByCampaign', campaignId),
   addSessionLoot: (sessionId, entry) => ipcRenderer.invoke('store:addSessionLoot', sessionId, entry),
+  addItemToSession: (sessionId, item) => ipcRenderer.invoke('store:addItemToSession', sessionId, item),
+  sendItemToCampaign: (campaignId, item) => ipcRenderer.invoke('store:sendItemToCampaign', campaignId, item),
   removeSessionLoot: (sessionId, entryId) => ipcRenderer.invoke('store:removeSessionLoot', sessionId, entryId),
   listSessionAdversariesBySession: (sessionId) =>
     ipcRenderer.invoke('store:listSessionAdversariesBySession', sessionId),

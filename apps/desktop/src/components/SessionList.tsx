@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sessionsApi, type Session } from '../api/sessions';
+import { COLLECTION_CHANGED } from '../api/client';
 import { ContentCard, ContentCardList, MetaChip } from './ContentCard';
 import SessionForm from './SessionForm';
 import { upsertById } from '../lib/upsert';
@@ -42,6 +43,27 @@ export default function SessionList({ campaignId, onOpenSession }: SessionListPr
       });
     return () => {
       cancelled = true;
+    };
+  }, [campaignId]);
+
+  // Sending an item to a Campaign with no Session yet starts "Session 1"
+  // from the Equipment page; this list may already be mounted.
+  useEffect(() => {
+    let latest = 0;
+    function onChanged(e: Event) {
+      if ((e as CustomEvent<string>).detail !== 'sessions') return;
+      const mine = ++latest;
+      sessionsApi
+        .listByCampaign(campaignId)
+        .then((list) => {
+          if (mine === latest) setSessions(list);
+        })
+        .catch(() => {}); // the list on screen stays; the next change tries again
+    }
+    window.addEventListener(COLLECTION_CHANGED, onChanged);
+    return () => {
+      latest = -1;
+      window.removeEventListener(COLLECTION_CHANGED, onChanged);
     };
   }, [campaignId]);
 

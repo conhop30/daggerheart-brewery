@@ -29,6 +29,8 @@ interface ContentCardProps {
    * tiles with nothing below the header worth separating from (Sessions).
    */
   actionsLayout?: 'inline' | 'full-height';
+  /** Extra buttons shown before Edit, styled as .content-card__action (e.g. "+ Campaign"). */
+  extraActions?: ReactNode;
   children?: ReactNode;
 }
 
@@ -37,11 +39,12 @@ interface ContentCardProps {
 // this pass is closing the write-only gap, not building the fully designed
 // galleries the spec describes for later.
 export const ContentCard = forwardRef<HTMLDivElement, ContentCardProps>(function ContentCard(
-  { title, className, titleNode, accent, meta, onEdit, editLabel, onDelete, deleteLabel, actionsLayout = 'inline', children },
+  { title, className, titleNode, accent, meta, onEdit, editLabel, onDelete, deleteLabel, actionsLayout = 'inline', extraActions, children },
   ref
 ) {
-  const actions = (onEdit || onDelete) && (
+  const actions = (onEdit || onDelete || extraActions) && (
     <div className="content-card__actions">
+      {extraActions}
       {onEdit && (
         <button type="button" className="content-card__action" onClick={onEdit}>
           <span>{editLabel ?? 'Edit'}</span>

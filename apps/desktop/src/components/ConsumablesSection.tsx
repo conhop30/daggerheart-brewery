@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { consumablesApi, type Consumable } from '../api/consumables';
 import { useApiList, useEntityActions } from '../lib/useApiList';
 import EquipmentSection from './EquipmentSection';
+import SendToCampaignButton from './SendToCampaignButton';
 import SimpleNameDescriptionForm from './SimpleNameDescriptionForm';
 import { NameDescriptionCard, dash } from './EquipmentCards';
 import type { EquipmentTableColumn } from './EquipmentTable';
@@ -89,12 +90,13 @@ export default function ConsumablesSection({
             onCancel={actions.cancelEdit}
           />
         ) : (
-          <NameDescriptionCard item={c} onEdit={actions.edit} onDelete={actions.handleDelete} />
+          <NameDescriptionCard item={c} kind="CONSUMABLE" onEdit={actions.edit} onDelete={actions.handleDelete} />
         )
       }
       table={{
         view,
         columns: CONSUMABLE_COLUMNS,
+        rowActions: (c) => <SendToCampaignButton kind="CONSUMABLE" itemId={c.id} itemName={c.name} variant="table" />,
         onEdit: (c) => actions.edit(c.id),
         onDelete: (c) => actions.handleDelete(c.id),
         editing: Boolean(editingConsumable),

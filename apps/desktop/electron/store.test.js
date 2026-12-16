@@ -2623,3 +2623,80 @@ describe('Weapon range written into the Feature', () => {
     expect([imported.range, imported.feature]).toEqual(['FAR', null]);
   });
 });
+
+describe('sendItemToCampaign', () => {
+  async function setup() {
+    const gs = await store.createGameSet({ name: 'Core' });
+    const sword = await store.createWeapon({ name: 'Broadsword', weaponSlot: 'PRIMARY', burden: 'ONE_HANDED', gameSetId: gs.id });
+    const campaign = await store.createCampaign({ name: 'The Wildwood' });
+    return { gs, sword, campaign };
+  }
+
+  it("lands in the loot log of the Campaign's most recent Session, and carries forward from there", async () => {
+    const { sword, campaign } = await setup();
+    const s1 = await store.createSession({ campaignId: campaign.id, name: 'Session 1' });
+    const s2 = await store.createSession({ campaignId: campaign.id, name: 'Session 2' });
+
+    const result = await store.sendItemToCampaign(campaign.id, { kind: 'WEAPON', itemId: sword.id });
+    expect(result.session.id).toBe(s2.id);
+    expect(result.createdSession).toBe(false);
+    expect(result.campaignName).toBe('The Wildwood');
+    expect(result.session.lootLog).toEqual([
+      expect.objectContaining({ kind: 'ADDED', sessionId: s2.id, item: { kind: 'WEAPON', id: sword.id, name: 'Broadsword' } }),
+    ]);
+
+    const view = (id) => store.listSessions().find((s) => s.id === id);
+    expect(view(s1.id).lootLog).toHaveLength(0);
+    const s3 = await store.createSession({ campaignId: campaign.id, name: 'Session 3' });
+    expect(view(s3.id).lootLog.map((e) => e.item?.name)).toEqual(['Broadsword']);
+  });
+
+  it('starts "Session 1" for a Campaign that has no Session yet', async () => {
+    const { sword, campaign } = await setup();
+    const result = await store.sendItemToCampaign(campaign.id, { kind: 'WEAPON', itemId: sword.id });
+    expect(result.createdSession).toBe(true);
+    expect(store.listSessionsByCampaign(campaign.id).map((s) => s.name)).toEqual(['Session 1']);
+    expect(result.session.lootLog).toHaveLength(1);
+  });
+
+  it('can be removed from the log like a roll', async () => {
+    const { sword, campaign } = await setup();
+    const { session } = await store.sendItemToCampaign(campaign.id, { kind: 'WEAPON', itemId: sword.id });
+    const after = await store.removeSessionLoot(session.id, session.lootLog[0].id);
+    expect(after.lootLog).toHaveLength(0);
+  });
+
+  it('takes Armor, Loot and Consumables too, and refuses an unknown kind, item or Campaign', async () => {
+    const { gs, campaign } = await setup();
+    const armor = await store.createArmor({ name: 'Gambeson', gameSetId: gs.id });
+    const loot = await store.createLoot({ name: 'Grapnel', gameSetId: gs.id });
+    const potion = await store.createConsumable({ name: 'Health Potion', gameSetId: gs.id });
+    await store.sendItemToCampaign(campaign.id, { kind: 'ARMOR', itemId: armor.id });
+    await store.sendItemToCampaign(campaign.id, { kind: 'LOOT', itemId: loot.id });
+    const { session } = await store.sendItemToCampaign(campaign.id, { kind: 'CONSUMABLE', itemId: potion.id });
+    expect(session.lootLog.map((e) => e.item.kind)).toEqual(['ARMOR', 'LOOT', 'CONSUMABLE']);
+
+    await expect(store.sendItemToCampaign(campaign.id, { kind: 'SPELL', itemId: armor.id })).rejects.toThrow('kind must be one of');
+    await expect(store.sendItemToCampaign(campaign.id, { kind: 'ARMOR', itemId: 'nope' })).rejects.toThrow('No armor');
+    await expect(store.sendItemToCampaign('nope', { kind: 'ARMOR', itemId: armor.id })).rejects.toThrow('No campaign');
+    expect(store.listSessionsByCampaign(campaign.id)).toHaveLength(1);
+  });
+});
+
+describe('addItemToSession', () => {
+  it("logs a hand-picked item in that Session, the same shape as one sent to the Campaign", async () => {
+    const gs = await store.createGameSet({ name: 'Core' });
+    const potion = await store.createConsumable({ name: 'Health Potion', gameSetId: gs.id });
+    const campaign = await store.createCampaign({ name: 'The Wildwood' });
+    const s1 = await store.createSession({ campaignId: campaign.id, name: 'Session 1' });
+    await store.createSession({ campaignId: campaign.id, name: 'Session 2' });
+
+    const session = await store.addItemToSession(s1.id, { kind: 'CONSUMABLE', itemId: potion.id });
+    expect(session.id).toBe(s1.id);
+    expect(session.lootLog).toEqual([
+      expect.objectContaining({ kind: 'ADDED', item: { kind: 'CONSUMABLE', id: potion.id, name: 'Health Potion' } }),
+    ]);
+    await expect(store.addItemToSession('nope', { kind: 'CONSUMABLE', itemId: potion.id })).rejects.toThrow('No session');
+    await expect(store.addItemToSession(s1.id, { kind: 'LOOT', itemId: potion.id })).rejects.toThrow('No loot');
+  });
+});

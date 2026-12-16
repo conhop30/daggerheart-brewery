@@ -5,6 +5,7 @@ import type { Consumable } from '../api/consumables';
 import type { LootTable } from '../api/lootTables';
 import type { ConsumableTable } from '../api/consumableTables';
 import { RARITIES } from '../lib/lootRarity';
+import SendToCampaignButton from './SendToCampaignButton';
 
 // Matches MetaChip's own null/undefined/'' -> "no value" convention, so an
 // unset field reads the same way in both views. Shared by every entity
@@ -23,10 +24,12 @@ export function totalEntries(entries: { COMMON: unknown[]; UNCOMMON: unknown[]; 
 // copies.
 export const NameDescriptionCard = memo(function NameDescriptionCard({
   item,
+  kind,
   onEdit,
   onDelete,
 }: {
   item: Loot | Consumable;
+  kind: 'LOOT' | 'CONSUMABLE';
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
@@ -36,6 +39,7 @@ export const NameDescriptionCard = memo(function NameDescriptionCard({
       title={item.name}
       onEdit={() => onEdit(item.id)}
       onDelete={() => onDelete(item.id)}
+      extraActions={<SendToCampaignButton kind={kind} itemId={item.id} itemName={item.name} variant="card" />}
       meta={value != null ? <MetaChip label="Value" value={value} /> : undefined}
     >
       {item.description && <p className="content-card__description">{item.description}</p>}

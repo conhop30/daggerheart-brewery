@@ -18,6 +18,8 @@ interface EquipmentTableProps<T> {
   getKey: (item: T) => string;
   onEdit: (item: T) => void;
   onDelete: (item: T) => void;
+  /** Extra buttons shown before Edit in each row (e.g. "+ Campaign"). */
+  rowActions?: (item: T) => ReactNode;
   emptyMessage: string;
 }
 
@@ -30,6 +32,7 @@ export default function EquipmentTable<T>({
   getKey,
   onEdit,
   onDelete,
+  rowActions,
   emptyMessage,
 }: EquipmentTableProps<T>) {
   if (items.length === 0) {
@@ -64,6 +67,7 @@ export default function EquipmentTable<T>({
             </span>
           ))}
           <span className="equipment-table__cell equipment-table__actions" role="cell">
+            {rowActions?.(item)}
             <button type="button" onClick={() => onEdit(item)} aria-label="Edit">
               Edit
             </button>

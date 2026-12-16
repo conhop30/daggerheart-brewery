@@ -40,6 +40,8 @@ export interface DaggerheartBridge {
   listSessionsByCampaign: (campaignId: string) => Promise<unknown[]>;
   listJournalEntriesByCampaign: (campaignId: string) => Promise<unknown[]>;
   addSessionLoot: (sessionId: string, entry: unknown) => Promise<unknown>;
+  sendItemToCampaign: (campaignId: string, item: unknown) => Promise<unknown>;
+  addItemToSession: (sessionId: string, item: unknown) => Promise<unknown>;
   removeSessionLoot: (sessionId: string, entryId: string) => Promise<unknown>;
   listSessionAdversariesBySession: (sessionId: string) => Promise<unknown[]>;
   listSessionEnvironmentsBySession: (sessionId: string) => Promise<unknown[]>;
@@ -107,6 +109,9 @@ async function unwrap<T>(promise: Promise<T>): Promise<T> {
 // useApiList's `watch` option refetches on it.
 export const COLLECTION_CHANGED = 'daggerheart:collection-changed';
 
+/** Not a collection: announced when a loot log changes from outside the open Session (see sendItemToCampaign). */
+export const LOOT_LOG_CHANGED = 'lootLog';
+
 function announceChange(collection: string) {
   window.dispatchEvent(new CustomEvent(COLLECTION_CHANGED, { detail: collection }));
 }
@@ -140,6 +145,17 @@ export const apiClient = {
     (await unwrap(bridge().addSessionLoot(sessionId, entry))) as T,
   removeSessionLoot: async <T>(sessionId: string, entryId: string): Promise<T> =>
     (await unwrap(bridge().removeSessionLoot(sessionId, entryId))) as T,
+  addItemToSession: async <T>(sessionId: string, item: unknown): Promise<T> =>
+    (await unwrap(bridge().addItemToSession(sessionId, item))) as T,
+  // Can start a Session as well as add to one: 'sessions' lets session lists
+  // pick up a new "Session 1", LOOT_LOG_CHANGED lets an open Session show the
+  // new entry without a reload.
+  sendItemToCampaign: async <T>(campaignId: string, item: unknown): Promise<T> => {
+    const result = (await unwrap(bridge().sendItemToCampaign(campaignId, item))) as T;
+    announceChange('sessions');
+    announceChange(LOOT_LOG_CHANGED);
+    return result;
+  },
   listSessionAdversariesBySession: async <T>(sessionId: string): Promise<T[]> =>
     (await unwrap(bridge().listSessionAdversariesBySession(sessionId))) as T[],
   listSessionEnvironmentsBySession: async <T>(sessionId: string): Promise<T[]> =>

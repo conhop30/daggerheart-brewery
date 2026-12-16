@@ -11,17 +11,34 @@ export interface LootLogResult {
   itemName: string | null;
 }
 
-export interface LootLogEntry {
+/** A roll made with the session's Loot Roller. `kind` is absent on rolls logged before items could be sent. */
+export interface RolledLootLogEntry {
   /** Assigned by the store when the entry is added. */
   id: string;
   /** The session it was rolled in (an earlier one than the session being viewed means it was carried over). */
   sessionId: string;
+  kind?: 'ROLL';
   rolledAt: string;
   rarity: Rarity;
   poolSize: number;
   rollTotal: number;
   results: LootLogResult[];
 }
+
+export type SendableItemKind = 'WEAPON' | 'ARMOR' | 'LOOT' | 'CONSUMABLE';
+
+/** An item sent from the Equipment page to the Campaign (see sessionsApi.sendItemToCampaign). */
+export interface AddedLootLogEntry {
+  id: string;
+  sessionId: string;
+  kind: 'ADDED';
+  /** When it was sent. Named like a roll's so the log sorts as one timeline. */
+  rolledAt: string;
+  /** The item's name as it was when sent, so the entry still reads if the item is renamed or deleted later. */
+  item: { kind: SendableItemKind; id: string; name: string };
+}
+
+export type LootLogEntry = RolledLootLogEntry | AddedLootLogEntry;
 
 export interface Session {
   id: string;
@@ -34,7 +51,7 @@ export interface Session {
 }
 
 /** A roll as it's handed to the store, which assigns its id and session. */
-export type NewLootLogEntry = Omit<LootLogEntry, 'id' | 'sessionId'>;
+export type NewLootLogEntry = Omit<RolledLootLogEntry, 'id' | 'sessionId'>;
 
 export interface CreateSessionRequest {
   campaignId: string;
@@ -55,6 +72,11 @@ export const sessionsApi = {
   remove: (id: string) => apiClient.remove('sessions', id),
   /** Adds a roll to the loot log from this session onward. */
   addLoot: (sessionId: string, entry: NewLootLogEntry) => apiClient.addSessionLoot<Session>(sessionId, entry),
+  /** Logs an item picked by hand in this session, from this session onward. */
+  addItem: (sessionId: string, item: { kind: SendableItemKind; itemId: string }) => apiClient.addItemToSession<Session>(sessionId, item),
+  /** Puts an item in the loot log of the Campaign's most recent Session, starting "Session 1" if it has none. */
+  sendItemToCampaign: (campaignId: string, item: { kind: SendableItemKind; itemId: string }) =>
+    apiClient.sendItemToCampaign<{ session: Session; campaignName: string; createdSession: boolean }>(campaignId, item),
   /** Hides an entry from this session onward (earlier sessions keep it). */
   removeLoot: (sessionId: string, entryId: string) => apiClient.removeSessionLoot<Session>(sessionId, entryId),
 };

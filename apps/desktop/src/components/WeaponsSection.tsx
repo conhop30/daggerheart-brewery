@@ -6,6 +6,7 @@ import { useGameSets } from '../context/GameSetsContext';
 import { titleCaseEnum } from '../lib/format';
 import { ContentCard, MetaChip } from './ContentCard';
 import EquipmentSection from './EquipmentSection';
+import SendToCampaignButton from './SendToCampaignButton';
 import WeaponForm from './WeaponForm';
 import { dash } from './EquipmentCards';
 import type { EquipmentTableColumn } from './EquipmentTable';
@@ -58,6 +59,7 @@ const WeaponCard = memo(function WeaponCard({
       title={w.name}
       onEdit={() => onEdit(w.id)}
       onDelete={() => onDelete(w.id)}
+      extraActions={<SendToCampaignButton kind="WEAPON" itemId={w.id} itemName={w.name} variant="card" />}
       meta={
         <>
           <MetaChip label="Set" value={gameSetName(w.gameSetId)} />
@@ -148,7 +150,14 @@ function WeaponSlotSection({
           <WeaponCard w={w} gameSetName={gameSetName} onEdit={onEdit} onDelete={onDelete} />
         )
       }
-      table={{ view, columns: weaponColumns, onEdit: (w) => onEdit(w.id), onDelete: (w) => onDelete(w.id), editing: Boolean(editingWeapon) }}
+      table={{
+        view,
+        columns: weaponColumns,
+        onEdit: (w) => onEdit(w.id),
+        onDelete: (w) => onDelete(w.id),
+        rowActions: (w) => <SendToCampaignButton kind="WEAPON" itemId={w.id} itemName={w.name} variant="table" />,
+        editing: Boolean(editingWeapon),
+      }}
       filterBar={{
         dimensions: filters.dimensions,
         onToggle: filters.toggle,

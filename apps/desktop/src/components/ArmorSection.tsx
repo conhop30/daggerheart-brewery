@@ -4,6 +4,7 @@ import { useApiList, useEntityActions } from '../lib/useApiList';
 import { useTagFilters, type FilterDimension } from '../lib/useTagFilters';
 import { ContentCard, MetaChip } from './ContentCard';
 import EquipmentSection from './EquipmentSection';
+import SendToCampaignButton from './SendToCampaignButton';
 import ArmorForm from './ArmorForm';
 import { dash } from './EquipmentCards';
 import type { EquipmentTableColumn } from './EquipmentTable';
@@ -38,6 +39,7 @@ const ArmorCard = memo(function ArmorCard({
       title={a.name}
       onEdit={() => onEdit(a.id)}
       onDelete={() => onDelete(a.id)}
+      extraActions={<SendToCampaignButton kind="ARMOR" itemId={a.id} itemName={a.name} variant="card" />}
       meta={
         <>
           <MetaChip label="Tier" value={a.tier} />
@@ -115,6 +117,7 @@ export default function ArmorSection({ view }: { view: EquipmentView }) {
       table={{
         view,
         columns: ARMOR_COLUMNS,
+        rowActions: (a) => <SendToCampaignButton kind="ARMOR" itemId={a.id} itemName={a.name} variant="table" />,
         onEdit: (a) => actions.edit(a.id),
         onDelete: (a) => actions.handleDelete(a.id),
         editing: Boolean(editingArmor),

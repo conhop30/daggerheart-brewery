@@ -163,6 +163,17 @@ first (`checkSnapshot`: records are objects with unique ids, and names where
 the store looks them up by name), runs the old-board migration on
 pre-migration exports with stable ids, and lands all-or-nothing.
 
+Equipment into sessions (2026-12-15): a Session's loot log holds two kinds
+of entry, a roll (`kind` absent or `'ROLL'`) and an `'ADDED'` item
+(`{ item: { kind: WEAPON|ARMOR|LOOT|CONSUMABLE, id, name } }`, name kept as
+it was when added). Both carry forward and are removed the same way. They
+come from `store.sendItemToCampaign` (Equipment page "+ Campaign" button,
+`SendToCampaignButton`: lands in the Campaign's latest Session, starting
+"Session 1" if it has none) and `store.addItemToSession` (the Loot Roller's
+"+ Add item" search, `LootItemSearch`, built on `ItemPicker`). The send
+announces `'sessions'` and `LOOT_LOG_CHANGED` so a mounted `SessionList`
+and an open Session (via `CampaignsPage`) refresh.
+
 One architecture note worth keeping here specifically: `electron/main.js`
 now calls `app.setPath('userData', ...)` whenever `DAGGERHEART_STORE_DIR`
 is set, so a renderer's `localStorage` (Theme/Palette/Text Size/Music

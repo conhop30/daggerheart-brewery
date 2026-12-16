@@ -3,7 +3,8 @@ import { lootApi } from '../api/loot';
 import { consumablesApi } from '../api/consumables';
 import { lootTablesApi, type LootTable } from '../api/lootTables';
 import { consumableTablesApi, type ConsumableTable } from '../api/consumableTables';
-import type { LootLogEntry, LootLogResult, NewLootLogEntry } from '../api/sessions';
+import type { LootLogEntry, LootLogResult, NewLootLogEntry, SendableItemKind } from '../api/sessions';
+import LootItemSearch, { ITEM_KIND_LABELS } from './LootItemSearch';
 import { useApiList } from '../lib/useApiList';
 import { useGameSets } from '../context/GameSetsContext';
 import { RARITIES, type Rarity } from '../lib/lootRarity';
@@ -16,6 +17,8 @@ interface LootRollerProps {
   /** The session being viewed — entries rolled in an earlier one are shown as carried over. */
   sessionId: string;
   onRoll: (entry: NewLootLogEntry) => void;
+  /** Logs an item picked from the "+ Add item" search. */
+  onAddItem: (kind: SendableItemKind, itemId: string) => void;
   /** Hides an entry from this session onward. */
   onRemove: (entryId: string) => void;
 }
@@ -31,7 +34,7 @@ interface RollableTable {
 // roll back up via onRoll — the parent decides how (and whether)
 // to persist it. That's what lets this exact component be dropped onto any
 // future screen that just needs a "roll and report the result" button.
-export default function LootRoller({ lootLog, sessionId, onRoll, onRemove }: LootRollerProps) {
+export default function LootRoller({ lootLog, sessionId, onRoll, onAddItem, onRemove }: LootRollerProps) {
   const { gameSets } = useGameSets();
   const lootTables = useApiList(lootTablesApi.list);
   const consumableTables = useApiList(consumableTablesApi.list);
@@ -152,40 +155,62 @@ export default function LootRoller({ lootLog, sessionId, onRoll, onRemove }: Loo
         Roll {poolSize}d12
       </button>
 
+      <LootItemSearch onAdd={onAddItem} />
+
       {sortedLog.length > 0 && (
         <div className="loot-roller__log">
-          {sortedLog.map((entry) => (
-            <div key={entry.id} className="loot-roller__log-entry">
-              <div className="loot-roller__log-header">
-                <span>
-                  {titleCaseEnum(entry.rarity)}
-                  {entry.sessionId !== sessionId && <em className="loot-roller__carried"> &middot; carried over</em>}
-                </span>
-                <span>
-                  {entry.poolSize}d12 &rarr; {entry.rollTotal}
-                  <button
-                    type="button"
-                    className="loot-roller__log-remove"
-                    aria-label="Remove from the loot log"
-                    title="Remove from this session onward"
-                    onClick={() => onRemove(entry.id)}
-                  >
-                    &times;
-                  </button>
-                </span>
+          {sortedLog.map((entry) => {
+            const carried = entry.sessionId !== sessionId && <em className="loot-roller__carried"> &middot; carried over</em>;
+            const remove = (
+              <button
+                type="button"
+                className="loot-roller__log-remove"
+                aria-label="Remove from the loot log"
+                title="Remove from this session onward"
+                onClick={() => onRemove(entry.id)}
+              >
+                &times;
+              </button>
+            );
+            if (entry.kind === 'ADDED') {
+              return (
+                <div key={entry.id} className="loot-roller__log-entry loot-roller__log-entry--added">
+                  <div className="loot-roller__log-header">
+                    <span>
+                      Added &middot; <strong>{entry.item.name}</strong>{' '}
+                      <span className="loot-roller__table-type">({ITEM_KIND_LABELS[entry.item.kind]})</span>
+                      {carried}
+                    </span>
+                    <span>{remove}</span>
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div key={entry.id} className="loot-roller__log-entry">
+                <div className="loot-roller__log-header">
+                  <span>
+                    {titleCaseEnum(entry.rarity)}
+                    {carried}
+                  </span>
+                  <span>
+                    {entry.poolSize}d12 &rarr; {entry.rollTotal}
+                    {remove}
+                  </span>
+                </div>
+                <ul className="loot-roller__log-results">
+                  {entry.results.map((result, i) => (
+                    <li key={i}>
+                      <strong>
+                        {result.tableName} ({result.gameSetName}):
+                      </strong>{' '}
+                      {result.itemName ?? 'Nothing found'}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="loot-roller__log-results">
-                {entry.results.map((result, i) => (
-                  <li key={i}>
-                    <strong>
-                      {result.tableName} ({result.gameSetName}):
-                    </strong>{' '}
-                    {result.itemName ?? 'Nothing found'}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

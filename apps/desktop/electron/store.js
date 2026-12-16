@@ -1905,6 +1905,50 @@ function addSessionLoot(sessionId, entry) {
   });
 }
 
+// Sending an item from the Equipment page to a Campaign: it lands in the
+// loot log of that Campaign's most recent Session, beside whatever the Loot
+// Roller rolled there, and carries forward the same way. A Campaign with no
+// Session yet gets its first one, named "Session 1", in the same write.
+// The entry keeps the item's id and its name at the time it was sent, the
+// way a rolled result does, so it still reads sensibly if the item is
+// later renamed or deleted.
+const SENDABLE_ITEM_COLLECTIONS = { WEAPON: 'weapons', ARMOR: 'armors', LOOT: 'loot', CONSUMABLE: 'consumables' };
+
+function addedItemEntry(store, { kind, itemId } = {}) {
+  const collection = SENDABLE_ITEM_COLLECTIONS[kind];
+  if (!collection) throw new Error(`kind must be one of ${Object.keys(SENDABLE_ITEM_COLLECTIONS).join(', ')}`);
+  const item = store[collection].find((r) => r.id === itemId);
+  if (!item) throw new Error(`No ${kind.toLowerCase()} with id ${itemId}`);
+  return { id: randomUUID(), kind: 'ADDED', rolledAt: new Date().toISOString(), item: { kind, id: item.id, name: item.name } };
+}
+
+// Picked by hand from inside a Session (its Loot Roller's item search).
+function addItemToSession(sessionId, item) {
+  return mutate((store) => {
+    const session = store.sessions.find((s) => s.id === sessionId);
+    if (!session) throw new Error(`No session with id ${sessionId}`);
+    session.lootLog = [...(session.lootLog ?? []), addedItemEntry(store, item)];
+    return presentSession(store, session);
+  });
+}
+
+function sendItemToCampaign(campaignId, item) {
+  return mutate((store) => {
+    const campaign = store.campaigns.find((c) => c.id === campaignId);
+    if (!campaign) throw new Error(`No campaign with id ${campaignId}`);
+    const entry = addedItemEntry(store, item);
+
+    let session = store.sessions.find((s) => s.id === latestSessionId(store, campaignId));
+    const createdSession = !session;
+    if (!session) {
+      session = { id: randomUUID(), campaignId, name: 'Session 1', lootLog: [], lootRemoved: [] };
+      store.sessions.push(session);
+    }
+    session.lootLog = [...(session.lootLog ?? []), entry];
+    return { session: presentSession(store, session), campaignName: campaign.name, createdSession };
+  });
+}
+
 function removeSessionLoot(sessionId, entryId) {
   return mutate((store) => {
     const session = store.sessions.find((s) => s.id === sessionId);
@@ -2717,6 +2761,8 @@ module.exports = {
   listSessionsByCampaign,
   addSessionLoot,
   removeSessionLoot,
+  sendItemToCampaign,
+  addItemToSession,
   cloneSession,
   listSessionAdversaries: sessionAdversaries.list,
   createSessionAdversary: sessionAdversaries.create,

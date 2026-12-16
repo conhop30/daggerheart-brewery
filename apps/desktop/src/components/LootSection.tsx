@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { lootApi, type Loot } from '../api/loot';
 import { useApiList, useEntityActions } from '../lib/useApiList';
 import EquipmentSection from './EquipmentSection';
+import SendToCampaignButton from './SendToCampaignButton';
 import SimpleNameDescriptionForm from './SimpleNameDescriptionForm';
 import { NameDescriptionCard, dash } from './EquipmentCards';
 import type { EquipmentTableColumn } from './EquipmentTable';
@@ -84,12 +85,13 @@ export default function LootSection({ loot, view }: { loot: ReturnType<typeof us
             onCancel={actions.cancelEdit}
           />
         ) : (
-          <NameDescriptionCard item={l} onEdit={actions.edit} onDelete={actions.handleDelete} />
+          <NameDescriptionCard item={l} kind="LOOT" onEdit={actions.edit} onDelete={actions.handleDelete} />
         )
       }
       table={{
         view,
         columns: LOOT_COLUMNS,
+        rowActions: (l) => <SendToCampaignButton kind="LOOT" itemId={l.id} itemName={l.name} variant="table" />,
         onEdit: (l) => actions.edit(l.id),
         onDelete: (l) => actions.handleDelete(l.id),
         editing: Boolean(editingLoot),

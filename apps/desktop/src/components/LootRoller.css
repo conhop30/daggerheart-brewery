@@ -150,3 +150,43 @@
 .loot-roller__log-remove:hover {
   color: var(--fear);
 }
+
+/* "+ Add item": the same underlined-text button as Roll, in Fear's colour
+   so picking by hand reads as a different action from rolling. */
+.loot-item-search {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.loot-item-search .item-picker {
+  align-self: stretch;
+}
+
+.loot-roller__add-item {
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--fear);
+  color: var(--fear-on-dark);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 0.3rem 0;
+  transition:
+    color 180ms var(--ease),
+    border-color 180ms var(--ease);
+}
+
+.loot-roller__add-item--open {
+  color: var(--muted);
+  border-bottom-color: var(--hairline);
+}
+
+/* A hand-picked or sent item: one line, marked with a thin Fear rule so it
+   stands apart from a roll's multi-line result. */
+.loot-roller__log-entry--added {
+  border-left: 2px solid var(--fear);
+  padding-left: var(--space-1);
+}

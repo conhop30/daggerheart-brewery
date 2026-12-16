@@ -284,6 +284,8 @@ ipcMain.handle('store:listJournalEntriesByCampaign', (_event, campaignId) =>
   store.listJournalEntriesByCampaign(campaignId)
 );
 ipcMain.handle('store:addSessionLoot', (_event, sessionId, entry) => store.addSessionLoot(sessionId, entry));
+ipcMain.handle('store:sendItemToCampaign', (_event, campaignId, item) => store.sendItemToCampaign(campaignId, item));
+ipcMain.handle('store:addItemToSession', (_event, sessionId, item) => store.addItemToSession(sessionId, item));
 ipcMain.handle('store:removeSessionLoot', (_event, sessionId, entryId) => store.removeSessionLoot(sessionId, entryId));
 ipcMain.handle('store:cloneSession', (_event, sourceId, options) => store.cloneSession(sourceId, options));
 ipcMain.handle('store:listSessionAdversariesBySession', (_event, sessionId) =>

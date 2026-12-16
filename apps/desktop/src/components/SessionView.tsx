@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { sessionsApi, type NewLootLogEntry, type Session, type UpdateSessionRequest } from '../api/sessions';
+import { sessionsApi, type NewLootLogEntry, type SendableItemKind, type Session, type UpdateSessionRequest } from '../api/sessions';
 import { sessionAdversariesApi, type SessionAdversary, type UpdateSessionAdversaryRequest } from '../api/sessionAdversaries';
 import { combatsApi, type Combat, type UpdateCombatRequest } from '../api/combats';
 import { partyMembersApi } from '../api/partyMembers';
@@ -438,6 +438,17 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
     }
   }
 
+  async function handleAddItem(kind: SendableItemKind, itemId: string) {
+    try {
+      const saved = await sessionsApi.addItem(session.id, { kind, itemId });
+      onSessionSaved(saved);
+      const added = saved.lootLog[saved.lootLog.length - 1];
+      if (added?.kind === 'ADDED') toast(`${added.item.name} added to the loot log.`);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not add that item.');
+    }
+  }
+
   async function handleRemoveLoot(entryId: string) {
     try {
       onSessionSaved(await sessionsApi.removeLoot(session.id, entryId));
@@ -592,7 +603,7 @@ export default function SessionView({ session, campaignId, campaignLevel, onBack
             onRemove={handleAdversaryRemove}
             onMinionCount={handleMinionCount}
           />
-          <LootRoller lootLog={session.lootLog} sessionId={session.id} onRoll={handleRoll} onRemove={handleRemoveLoot} />
+          <LootRoller lootLog={session.lootLog} sessionId={session.id} onRoll={handleRoll} onAddItem={handleAddItem} onRemove={handleRemoveLoot} />
         </aside>
       </div>
 
